@@ -169,13 +169,8 @@ class DownloadManager {
         totalBytes: expected > 0 ? expected : finalLength,
         clearError: true,
       );
-    } on DioException catch (error) {
-      if (CancelToken.isCancel(error)) return;
-      final current = _items[id];
-      if (current != null) {
-        _items[id] = current.copyWith(status: DownloadStatus.failed, error: error.message ?? 'Network error');
-      }
     } catch (error) {
+      if (CancelToken.isCancel(error)) return;
       final current = _items[id];
       if (current != null) {
         _items[id] = current.copyWith(status: DownloadStatus.failed, error: error.toString());
