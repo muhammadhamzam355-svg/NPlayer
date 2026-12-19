@@ -123,6 +123,9 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
   }
 
   String _friendlyError(Object error) {
+    if (error is YtdlpCancelledException) {
+      return 'Download cancelled.';
+    }
     final value = error.toString();
     if (value.contains('UnsupportedError')) {
       return 'This feature is not supported on this device or platform.';
@@ -157,7 +160,12 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
             controller: _url,
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.search,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() {
+              _info = null;
+              _authorized = false;
+              _savedPath = null;
+              _error = null;
+            }),
             onSubmitted: (_) => _inspect(),
             decoration: InputDecoration(
               labelText: 'Media page URL',
