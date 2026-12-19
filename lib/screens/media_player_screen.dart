@@ -72,10 +72,32 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
             ? Column(mainAxisSize: MainAxisSize.min, children: [
                 AspectRatio(aspectRatio: _video!.value.aspectRatio, child: VideoPlayer(_video!)),
                 VideoProgressIndicator(_video!, allowScrubbing: true, padding: const EdgeInsets.all(16)),
-                IconButton(
-                  iconSize: 52,
-                  onPressed: () => setState(() => _video!.value.isPlaying ? _video!.pause() : _video!.play()),
-                  icon: Icon(_video!.value.isPlaying ? Icons.pause_circle : Icons.play_circle),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    IconButton(
+                      iconSize: 52,
+                      onPressed: () => setState(() => _video!.value.isPlaying ? _video!.pause() : _video!.play()),
+                      icon: Icon(_video!.value.isPlaying ? Icons.pause_circle : Icons.play_circle),
+                    ),
+                    PopupMenuButton<double>(
+                      tooltip: 'Playback speed',
+                      onSelected: (speed) => _video!.setPlaybackSpeed(speed),
+                      itemBuilder: (_) => [
+                        for (final speed in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
+                          PopupMenuItem(
+                            value: speed,
+                            child: Text('${speed}x'),
+                          ),
+                      ],
+                      child: const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Row(
+                          children: [Icon(Icons.speed), SizedBox(width: 4), Text('Speed')],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ])
             : const CircularProgressIndicator()
@@ -117,6 +139,18 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
               IconButton(onPressed: () => _audio!.seek(Duration.zero), icon: const Icon(Icons.replay)),
               IconButton(iconSize: 64, onPressed: () => playing ? _audio!.pause() : _audio!.play(), icon: Icon(playing ? Icons.pause_circle : Icons.play_circle)),
               IconButton(onPressed: () => _audio!.seek(duration), icon: const Icon(Icons.skip_next)),
+              PopupMenuButton<double>(
+                tooltip: 'Playback speed',
+                onSelected: (speed) => _audio!.setSpeed(speed),
+                itemBuilder: (_) => [
+                  for (final speed in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
+                    PopupMenuItem(value: speed, child: Text('${speed}x')),
+                ],
+                child: const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Icon(Icons.speed),
+                ),
+              ),
             ]);
           },
         ),
