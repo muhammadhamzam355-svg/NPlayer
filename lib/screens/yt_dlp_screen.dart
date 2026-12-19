@@ -22,6 +22,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
   bool _authorized = false;
   bool _loadingInfo = false;
   bool _downloading = false;
+  bool _updatingEngine = false;
   double? _progress;
   int? _eta;
   String? _error;
@@ -96,6 +97,26 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
     }
   }
 
+  Future<void> _updateEngine() async {
+    setState(() => _updatingEngine = true);
+    try {
+      final status = await _service.updateEngine();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(status)),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Engine update failed: ${_friendlyError(error)}')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _updatingEngine = false);
+    }
+  }
+
   Future<void> _cancel() async {
     await _service.cancel(_taskId);
     if (mounted) setState(() => _downloading = false);
@@ -113,7 +134,22 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
   Widget build(BuildContext context) {
     final info = _info;
     return Scaffold(
-      appBar: AppBar(title: const Text('yt-dlp media')),
+      appBar: AppBar(
+        title: const Text('yt-dlp media'),
+        actions: [
+          IconButton(
+            onPressed: _updatingEngine || _downloading ? null : _updateEngine,
+            tooltip: 'Update yt-dlp engine',
+            icon: _updatingEngine
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.system_update_alt),
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
