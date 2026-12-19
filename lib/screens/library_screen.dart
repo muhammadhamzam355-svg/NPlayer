@@ -67,6 +67,7 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   String _category(LibraryEntry file) {
+    if (file.kind != null) return file.kind!;
     if (_video.contains(file.extension)) return 'Videos';
     if (_audio.contains(file.extension)) return 'Music';
     if (_images.contains(file.extension)) return 'Images';
@@ -169,8 +170,8 @@ class _LibraryPageState extends State<LibraryPage> {
                           itemBuilder: (context, index) {
                             final file = visible[index];
                             final category = _category(file);
-                            final playable = _video.contains(file.extension) ||
-                                _audio.contains(file.extension);
+                            final playable = category == 'Videos' ||
+                                category == 'Music';
                             return Card(
                               child: ListTile(
                                 leading: Icon(
