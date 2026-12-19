@@ -1,14 +1,22 @@
-name: Android CI
+name: Android Release CI
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [main, develop]
   pull_request:
-    branches: [ main, develop ]
+    branches: [main, develop]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  analyze-test-build:
+  quality:
+    name: Analyze and test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +24,40 @@ jobs:
         with:
           channel: stable
           cache: true
-      - run: flutter pub get
-      - run: flutter analyze
-      - run: flutter test
-      - run: flutter build apk --debug
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Static analysis
+        run: flutter analyze --fatal-infos
+      - name: Unit and widget tests
+        run: flutter test --reporter expanded
+
+  android-release:
+    name: Build optimized Android APKs
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Resolve dependencies
+        run: flutter pub get
+      - name: Build split release APKs
+        run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
+      - name: Report APK sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          find build/app/outputs/flutter-apk -maxdepth 1 -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
+            bytes=$(stat -c%s "$apk")
+            mib=$(awk -v n="$bytes" 'BEGIN { printf "%.2f", n/1048576 }')
+            echo "$apk: ${mib} MiB"
+          done
+      - name: Upload release APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaPlayer-release-apks
+          path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 14
