@@ -85,12 +85,12 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
         onProgress: (progress) {
           if (!mounted) return;
           setState(() {
-            _progress = progress.fraction?.clamp(0.0, 1.0);
+            _progress = progress.fraction?.clamp(0.0, 1.0).toDouble();
             _downloadedBytes = progress.downloadedBytes;
             _totalBytes = progress.totalBytes;
             _eta = progress.etaSeconds == null
                 ? null
-                : progress.etaSeconds!.clamp(0, 24 * 60 * 60);
+                : progress.etaSeconds!.clamp(0, 24 * 60 * 60).toInt();
           });
         },
       );
@@ -284,25 +284,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
             if (_downloading) ...[
               LinearProgressIndicator(value: _progress),
               const SizedBox(height: 6),
-              Text(
-                [
-                  if (_progress != null)
-                    '${(_progress! * 100).toStringAsFixed(1)}%',
-                  if (_downloadedBytes != null)
-                    '${_formatBytes(_downloadedBytes!)}'
-                        '${_totalBytes == null ? '' : ' / ${_formatBytes(_totalBytes!)}'}',
-                  if (_eta != null) 'ETA ${_eta}s',
-                ].isEmpty
-                    ? 'Downloading…'
-                    : [
-                        if (_progress != null)
-                          '${(_progress! * 100).toStringAsFixed(1)}%',
-                        if (_downloadedBytes != null)
-                          '${_formatBytes(_downloadedBytes!)}'
-                              '${_totalBytes == null ? '' : ' / ${_formatBytes(_totalBytes!)}'}',
-                        if (_eta != null) 'ETA ${_eta}s',
-                      ].join(' • '),
-              ),
+              Text(_progressLabel),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
@@ -348,6 +330,21 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
         ],
       ),
     );
+  }
+
+  String get _progressLabel {
+    final parts = <String>[];
+    if (_progress != null) {
+      parts.add('${(_progress! * 100).toStringAsFixed(1)}%');
+    }
+    if (_downloadedBytes != null) {
+      parts.add(
+        '${_formatBytes(_downloadedBytes!)}'
+        '${_totalBytes == null ? '' : ' / ${_formatBytes(_totalBytes!)}'}',
+      );
+    }
+    if (_eta != null) parts.add('ETA ${_eta}s');
+    return parts.isEmpty ? 'Downloading…' : parts.join(' • ');
   }
 
   String _formatBytes(int bytes) {
