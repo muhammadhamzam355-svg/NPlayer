@@ -215,10 +215,13 @@ class DownloadManager {
       }
     } finally {
       _tokens.remove(id);
-      _transferFinished.remove(id);
-      if (!transferFinished.isCompleted) transferFinished.complete();
-      await _persist();
-      _emit();
+      try {
+        await _persist();
+        _emit();
+      } finally {
+        _transferFinished.remove(id);
+        if (!transferFinished.isCompleted) transferFinished.complete();
+      }
       if (!_queuePumpRunning) unawaited(_pumpQueue());
     }
   }
