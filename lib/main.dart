@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'screens/downloads_screen.dart';
 import 'screens/library_screen.dart';
+import 'screens/settings_screen.dart';
 import 'services/browser_store.dart';
 
 const _brand = Color(0xFF8B5CF6);
@@ -134,12 +135,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(_background)
       ..setNavigationDelegate(NavigationDelegate(
-        onProgress: (value) => setState(() => _progress = value),
-        onPageStarted: (url) => setState(() {
+        onProgress: (value) { if (mounted) setState(() => _progress = value); },
+        onPageStarted: (url) { if (!mounted) return; setState(() {
           _loading = true;
           _error = null;
           _address.text = url;
-        }),
+        }); },
         onPageFinished: (url) {
           _store?.addVisit(url).then((_) {
             if (mounted) setState(() => _history = _store!.history);
@@ -150,12 +151,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
             _address.text = url;
           });
         },
-        onWebResourceError: (error) => setState(() {
+        onWebResourceError: (error) { if (!mounted) return; setState(() {
           if (error.isForMainFrame ?? false) {
             _loading = false;
             _error = error.description;
           }
-        }),
+        }); },
       ));
   }
 
@@ -368,126 +369,3 @@ class _Shortcut extends StatelessWidget {
       );
 }
 
-class DownloadsScreen extends StatelessWidget {
-  const DownloadsScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => ListView(children: [
-        const AppHeader('Downloads'),
-        const _EmptyState(
-          icon: Icons.download_for_offline_outlined,
-          title: 'No downloads yet',
-          message: 'The download queue and file transfer engine are not connected in this build.',
-        ),
-      ]);
-}
-
-class LibraryScreen extends StatelessWidget {
-  const LibraryScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) => ListView(children: [
-        const AppHeader('Library'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 1.05,
-            children: const [
-              _MediaTile(Icons.perm_media, 'All Media'),
-              _MediaTile(Icons.movie, 'Videos'),
-              _MediaTile(Icons.music_note, 'Music'),
-              _MediaTile(Icons.image, 'Images'),
-              _MediaTile(Icons.description, 'Documents'),
-              _MediaTile(Icons.queue_music, 'Playlists'),
-            ],
-          ),
-        ),
-        const _EmptyState(
-          icon: Icons.video_library_outlined,
-          title: 'Your library is waiting',
-          message: 'Local media indexing and playback are not connected in this build.',
-        ),
-      ]);
-}
-
-class _MediaTile extends StatelessWidget {
-  const _MediaTile(this.icon, this.label);
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Card(
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, color: _brand, size: 28),
-          const SizedBox(height: 8),
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-        ]),
-      );
-}
-
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.isDark, required this.onThemeChanged});
-  final bool isDark;
-  final ValueChanged<bool> onThemeChanged;
-
-  @override
-  Widget build(BuildContext context) => ListView(children: [
-        const AppHeader('Settings'),
-        Card(
-          child: SwitchListTile(
-            value: isDark,
-            onChanged: onThemeChanged,
-            secondary: const Icon(Icons.dark_mode_outlined, color: _brand),
-            title: const Text('Dark theme'),
-            subtitle: const Text('Your preference is saved on this device'),
-          ),
-        ),
-        const _SettingRow(Icons.language, 'Browser', 'Search engine, homepage and privacy'),
-        const _SettingRow(Icons.download, 'Downloads', 'Location, notifications and queue'),
-        const _SettingRow(Icons.headphones, 'Player', 'Playback, subtitles and audio'),
-        const _SettingRow(Icons.shield_outlined, 'Privacy & security', 'Permissions and browsing data'),
-        const _SettingRow(Icons.info_outline, 'About NovaPlayer', 'Version 0.2.0 • Development'),
-      ]);
-}
-
-class _SettingRow extends StatelessWidget {
-  const _SettingRow(this.icon, this.title, this.subtitle);
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) => Card(
-        margin: const EdgeInsets.symmetric(horizontal: 18, vertical: 5),
-        child: ListTile(
-          leading: Icon(icon, color: _brand),
-          title: Text(title),
-          subtitle: Text(subtitle),
-          trailing: const Icon(Icons.chevron_right),
-        ),
-      );
-}
-
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.icon, required this.title, required this.message});
-  final IconData icon;
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(30, 44, 30, 30),
-        child: Column(children: [
-          Icon(icon, size: 58, color: _brand),
-          const SizedBox(height: 14),
-          Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-          const SizedBox(height: 7),
-          Text(message, textAlign: TextAlign.center, style: TextStyle(color: Theme.of(context).hintColor)),
-        ]),
-      );
-}
