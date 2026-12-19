@@ -200,9 +200,19 @@ class _BrowserScreenState extends State<BrowserScreen> {
     Uri? uri = Uri.tryParse(value);
     if (uri == null || !uri.hasScheme) {
       final looksLikeDomain = value.contains('.') && !value.contains(' ');
-      uri = Uri.parse(looksLikeDomain
-          ? 'https://$value'
-          : 'https://www.google.com/search?q=${Uri.encodeQueryComponent(value)}');
+      if (looksLikeDomain) {
+        uri = Uri.parse('https://$value');
+      } else {
+        final preferences = await SharedPreferences.getInstance();
+        final engine = preferences.getString('search_engine') ?? 'Google';
+        final query = Uri.encodeQueryComponent(value);
+        final searchUrl = switch (engine) {
+          'Bing' => 'https://www.bing.com/search?q=$query',
+          'DuckDuckGo' => 'https://duckduckgo.com/?q=$query',
+          _ => 'https://www.google.com/search?q=$query',
+        };
+        uri = Uri.parse(searchUrl);
+      }
     }
     if (!{'http', 'https'}.contains(uri.scheme) || !uri.hasAuthority) {
       _showMessage('Only valid HTTP and HTTPS addresses are supported.');
