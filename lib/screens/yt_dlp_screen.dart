@@ -25,6 +25,8 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
   bool _downloading = false;
   bool _updatingEngine = false;
   double? _progress;
+  int? _downloadedBytes;
+  int? _totalBytes;
   int? _eta;
   String? _error;
   String? _savedPath;
@@ -70,6 +72,8 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
     setState(() {
       _downloading = true;
       _progress = null;
+      _downloadedBytes = null;
+      _totalBytes = null;
       _eta = null;
       _error = null;
       _savedPath = null;
@@ -82,6 +86,8 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
           if (!mounted) return;
           setState(() {
             _progress = progress.fraction?.clamp(0.0, 1.0);
+            _downloadedBytes = progress.downloadedBytes;
+            _totalBytes = progress.totalBytes;
             _eta = progress.etaSeconds == null
                 ? null
                 : progress.etaSeconds!.clamp(0, 24 * 60 * 60);
@@ -279,10 +285,23 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
               LinearProgressIndicator(value: _progress),
               const SizedBox(height: 6),
               Text(
-                _progress != null
-                    ? '${(_progress! * 100).toStringAsFixed(1)}% complete'
-                        '${_eta == null ? '' : ' • ETA ${_eta}s'}'
-                    : 'Downloading…',
+                [
+                  if (_progress != null)
+                    '${(_progress! * 100).toStringAsFixed(1)}%',
+                  if (_downloadedBytes != null)
+                    '${_formatBytes(_downloadedBytes!)}'
+                        '${_totalBytes == null ? '' : ' / ${_formatBytes(_totalBytes!)}'}',
+                  if (_eta != null) 'ETA ${_eta}s',
+                ].isEmpty
+                    ? 'Downloading…'
+                    : [
+                        if (_progress != null)
+                          '${(_progress! * 100).toStringAsFixed(1)}%',
+                        if (_downloadedBytes != null)
+                          '${_formatBytes(_downloadedBytes!)}'
+                              '${_totalBytes == null ? '' : ' / ${_formatBytes(_totalBytes!)}'}',
+                        if (_eta != null) 'ETA ${_eta}s',
+                      ].join(' • '),
               ),
               Align(
                 alignment: Alignment.centerRight,
@@ -329,6 +348,16 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
         ],
       ),
     );
+  }
+
+  String _formatBytes(int bytes) {
+    const unit = 1024;
+    if (bytes < unit) return '$bytes B';
+    if (bytes < unit * unit) return '${(bytes / unit).toStringAsFixed(1)} KB';
+    if (bytes < unit * unit * unit) {
+      return '${(bytes / (unit * unit)).toStringAsFixed(1)} MB';
+    }
+    return '${(bytes / (unit * unit * unit)).toStringAsFixed(2)} GB';
   }
 
   String _duration(double seconds) {
