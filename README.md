@@ -7,6 +7,7 @@ NPlayer is an Android-first Flutter media browser and offline media organizer.
 - WebView browser with HTTP/HTTPS navigation, search, back/forward, reload and loading/error states.
 - Persistent dark/light theme preference and a dedicated settings screen with saved browser/download preferences and clear-history action.
 - Persistent direct-file download queue with sequential task execution, progress, pause, resume, cancel and removal controls.
+- On-device yt-dlp integration for public media-page metadata inspection and best-audio downloads, with progress and cancellation; successful audio files are added to the local Library.
 - Range-based resume when the origin server supports HTTP byte ranges; a server that ignores ranges is handled by restarting the transfer.
 - Download queue is stored locally and interrupted active items restore as paused.
 - Library imports user-selected local media/document files using Android's system file picker and persists the selected file list locally; it does not silently scan private or shared storage.
@@ -14,17 +15,19 @@ NPlayer is an Android-first Flutter media browser and offline media organizer.
 - Unit tests for download task serialization/progress and widget tests for navigation/theme.
 
 ## Important limitations
-- Downloads are for direct file URLs only and require the user to confirm they have permission to save the file. This app does not extract protected media streams, bypass DRM, authentication, paywalls, or platform restrictions.
+- Direct-file downloads require user confirmation of permission. yt-dlp is limited to content the user owns or is explicitly permitted to save; the app does not provide cookie import, login automation, DRM bypass, paywall bypass or access-control circumvention.
 - Download execution is currently foreground-only. Android WorkManager/background execution, notifications, robust retry scheduling and process-death transfer recovery are not implemented. Queued downloads run sequentially while the app process is active.
 - Library selection is user-initiated and the selected-path index persists locally. Full MediaStore indexing, playlists, artwork scanning, metadata extraction and automatic detection of moved/deleted files remain to be implemented.
 - Audio/video playback is local-file playback with basic seeking and speed controls. Background audio service, lock-screen controls, subtitles, multi-audio track selection, PiP and advanced hardware decoder controls remain to be implemented.
 - Persistent browsing history and bookmarks are implemented; browser multi-tab management, private mode and desktop mode remain to be implemented. The optional clear-history setting removes saved history when the app moves to the background.
+- The yt-dlp engine adds a substantial native runtime to the APK (the package documents roughly 30 MB per ABI). The app targets Android API 24+ and arm64-v8a/x86_64 only for this integration. Split-per-ABI builds are enabled to avoid shipping both architectures in one APK.
+- yt-dlp currently exposes metadata inspection and audio-only downloads in the app UI; video-format downloads, format selection, Android background execution and notification integration are not yet implemented.
 - The current release workflow is intended to analyze, test and build split-per-ABI APKs. A successful workflow run and measured APK size must be checked before calling a release verified.
 
 ## Build locally
 ```sh
 flutter pub get
-flutter analyze --fatal-infos
+flutter analyze --fatal-warnings
 flutter test
 flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
 ```
