@@ -9,6 +9,15 @@ Planned internal layers:
 - Platform: scoped storage, runtime permissions, background execution and Picture-in-Picture.
 - Core: settings, navigation, theming and shared error handling.
 
+## yt-dlp Android integration
+
+- Flutter UI: `YtDlpScreen` presents URL inspection, metadata, explicit permission confirmation, audio-only download progress, cancellation and engine update.
+- Domain service: `YtDlpService` validates HTTP(S) URLs, initializes the engine once, routes metadata/download/update calls and writes output under the app's private documents directory.
+- Engine: `ytdlp_flutter` delegates Android work to youtubedl-android and the real yt-dlp engine. The first initialization may download/extract runtime files; Android API 24+ and `extractNativeLibs=true` are configured.
+- Persistence: completed audio files are registered as Music in the local Library. The current UI does not yet persist in-progress yt-dlp jobs in the Downloads queue.
+- Packaging: arm64-v8a only is selected to avoid bundling another large native runtime ABI. Split-per-ABI release output remains configured.
+- Licensing: the Android backend includes GPL-3.0-licensed code. See [third-party notices](THIRD_PARTY_NOTICES.md) before distributing the application.
+
 ## Authorized download boundary
 
 Never extract protected streaming URLs or bypass DRM, authentication, paywalls or platform controls. An adapter may expose only official downloadable resources for which the user and app have permission. Available formats and sizes must be supplied by that source. The current yt-dlp UI exposes metadata inspection and audio-only downloads; it does not expose cookie import, login automation, video format selection or protected-stream access.
