@@ -5,6 +5,7 @@ class LibraryEntry {
     required this.size,
     required this.extension,
     required this.addedAt,
+    this.kind,
   });
 
   final String path;
@@ -12,6 +13,7 @@ class LibraryEntry {
   final int size;
   final String extension;
   final DateTime addedAt;
+  final String? kind;
 
   Map<String, Object?> toJson() => {
     'path': path,
@@ -19,6 +21,7 @@ class LibraryEntry {
     'size': size,
     'extension': extension,
     'addedAt': addedAt.toIso8601String(),
+    'kind': kind,
   };
 
   factory LibraryEntry.fromJson(Map<String, dynamic> json) => LibraryEntry(
@@ -27,5 +30,6 @@ class LibraryEntry {
     size: (json['size'] as num?)?.toInt() ?? 0,
     extension: (json['extension'] as String? ?? '').toLowerCase(),
     addedAt: DateTime.tryParse(json['addedAt'] as String? ?? '') ?? DateTime.now(),
+    kind: json['kind'] as String?,
   );
 }
