@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -42,14 +44,18 @@ class _NovaPlayerAppState extends State<NovaPlayerApp> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
-      _clearHistoryIfConfigured();
+      unawaited(_clearHistoryIfConfigured());
     }
   }
 
   Future<void> _clearHistoryIfConfigured() async {
     if (!(widget.preferences.getBool('clear_browser_on_exit') ?? false)) return;
-    final store = await BrowserStore.create();
-    await store.clearHistory();
+    try {
+      final store = await BrowserStore.create();
+      await store.clearHistory();
+    } catch (_) {
+      // Privacy cleanup must never interrupt app lifecycle handling.
+    }
   }
 
   Future<void> _setTheme(bool value) async {
