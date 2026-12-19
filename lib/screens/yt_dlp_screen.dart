@@ -206,15 +206,22 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
               prefixIcon: const Icon(Icons.link),
               border: const OutlineInputBorder(),
               suffixIcon: IconButton(
-                onPressed: _loadingInfo || _downloading ? null : _inspect,
+                onPressed: _loadingInfo || _downloading || _updatingEngine
+                    ? null
+                    : _inspect,
                 icon: const Icon(Icons.search),
                 tooltip: 'Inspect media',
               ),
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            'First use may download and prepare the yt-dlp runtime. A Wi-Fi connection is recommended for initial setup.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           const SizedBox(height: 12),
           FilledButton.icon(
-            onPressed: _loadingInfo || _downloading || _url.text.trim().isEmpty
+            onPressed: _loadingInfo || _downloading || _updatingEngine || _url.text.trim().isEmpty
                 ? null
                 : _inspect,
             icon: _loadingInfo
