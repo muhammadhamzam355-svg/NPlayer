@@ -254,10 +254,10 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
               LinearProgressIndicator(value: _progress),
               const SizedBox(height: 6),
               Text(
-                _progress == null
-                    ? 'Preparing download…'
-                    : '${(_progress! * 100).toStringAsFixed(1)}% complete'
-                        '${_eta == null ? '' : ' • ETA ${_eta}s'}',
+                _progress != null
+                    ? '${(_progress! * 100).toStringAsFixed(1)}% complete'
+                        '${_eta == null ? '' : ' • ETA ${_eta}s'}'
+                    : 'Downloading…',
               ),
               Align(
                 alignment: Alignment.centerRight,
