@@ -15,8 +15,9 @@ Future<void> main() async {
 }
 
 class NovaPlayerApp extends StatefulWidget {
-  const NovaPlayerApp({super.key, required this.preferences});
+  const NovaPlayerApp({super.key, required this.preferences, this.enableBrowser = true});
   final SharedPreferences preferences;
+  final bool enableBrowser;
 
   @override
   State<NovaPlayerApp> createState() => _NovaPlayerAppState();
@@ -70,7 +71,7 @@ class _NovaShellState extends State<NovaShell> {
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      const BrowserScreen(),
+      enableBrowser ? const BrowserScreen() : const Center(child: Text('Browser test placeholder')),
       const DownloadsPage(),
       const LibraryPage(),
       SettingsScreen(isDark: widget.isDark, onThemeChanged: widget.onThemeChanged),
