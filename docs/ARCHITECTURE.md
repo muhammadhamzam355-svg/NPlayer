@@ -5,7 +5,7 @@ The app is organized around four user-facing areas: Browser, Downloads, Library 
 Planned internal layers:
 - Browser: WebView lifecycle, tab manager, bookmarks, history and private sessions.
 - Downloads: authorized-source adapters, queue state machine, progress, pause/resume and notifications.
-- Media: Android MediaStore indexing, folders, playlists, audio/video controllers.
+- Media: persistent user-selected library index, Android MediaStore indexing, folders, playlists, audio/video controllers.
 - Platform: scoped storage, runtime permissions, background execution and Picture-in-Picture.
 - Core: settings, navigation, theming and shared error handling.
 
