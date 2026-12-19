@@ -16,6 +16,24 @@ void main() {
       );
     });
 
+    test('rejects embedded credentials and missing hosts', () {
+      expect(
+        () => service.validateUrl('https://name:secret@media.example/video'),
+        throwsFormatException,
+      );
+      expect(
+        () => service.validateUrl('https:///missing-host'),
+        throwsFormatException,
+      );
+    });
+
+    test('trims surrounding whitespace', () {
+      expect(
+        service.validateUrl('  https://media.example/watch  ').host,
+        'media.example',
+      );
+    });
+
     test('rejects unsupported and malformed URL schemes', () {
       expect(() => service.validateUrl('file:///sdcard/video.mp4'),
           throwsFormatException);
