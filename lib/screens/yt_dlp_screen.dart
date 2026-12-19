@@ -1,0 +1,273 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:ytdlp_flutter/ytdlp_flutter.dart';
+
+import '../models/library_entry.dart';
+import '../services/library_store.dart';
+import '../services/yt_dlp_service.dart';
+
+class YtDlpScreen extends StatefulWidget {
+  const YtDlpScreen({super.key});
+
+  @override
+  State<YtDlpScreen> createState() => _YtDlpScreenState();
+}
+
+class _YtDlpScreenState extends State<YtDlpScreen> {
+  final _url = TextEditingController();
+  final _service = YtDlpService.instance;
+  VideoInfo? _info;
+  bool _authorized = false;
+  bool _loadingInfo = false;
+  bool _downloading = false;
+  double? _progress;
+  int? _eta;
+  String? _error;
+  String? _savedPath;
+  late final String _taskId =
+      'nplayer-${DateTime.now().microsecondsSinceEpoch}';
+
+  @override
+  void dispose() {
+    _url.dispose();
+    if (_downloading) unawaited(_service.cancel(_taskId));
+    super.dispose();
+  }
+
+  Future<void> _inspect() async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _loadingInfo = true;
+      _error = null;
+      _info = null;
+      _savedPath = null;
+    });
+    try {
+      final info = await _service.inspect(_url.text);
+      if (!mounted) return;
+      setState(() => _info = info);
+    } catch (error) {
+      if (mounted) setState(() => _error = _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _loadingInfo = false);
+    }
+  }
+
+  Future<void> _downloadAudio() async {
+    if (!_authorized || _info == null) return;
+    setState(() {
+      _downloading = true;
+      _progress = null;
+      _eta = null;
+      _error = null;
+      _savedPath = null;
+    });
+    try {
+      final path = await _service.downloadAudio(
+        rawUrl: _url.text,
+        taskId: _taskId,
+        onProgress: (progress) {
+          if (!mounted) return;
+          setState(() {
+            _progress = progress.fraction;
+            _eta = progress.etaSeconds;
+          });
+        },
+      );
+      final file = File(path);
+      final stat = await file.stat();
+      final store = await LibraryStore.create();
+      await store.addAll([
+        LibraryEntry(
+          path: path,
+          name: path.split(Platform.pathSeparator).last,
+          size: stat.size,
+          extension: path.split('.').last.toLowerCase(),
+          addedAt: DateTime.now(),
+        ),
+      ]);
+      if (mounted) setState(() => _savedPath = path);
+    } catch (error) {
+      if (mounted) setState(() => _error = _friendlyError(error));
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
+  Future<void> _cancel() async {
+    await _service.cancel(_taskId);
+    if (mounted) setState(() => _downloading = false);
+  }
+
+  String _friendlyError(Object error) {
+    final value = error.toString();
+    if (value.contains('UnsupportedError')) {
+      return 'This feature is not supported on this device or platform.';
+    }
+    return value.replaceFirst('Exception: ', '');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final info = _info;
+    return Scaffold(
+      appBar: AppBar(title: const Text('yt-dlp media')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          TextField(
+            controller: _url,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (_) => _inspect(),
+            decoration: InputDecoration(
+              labelText: 'Media page URL',
+              hintText: 'Paste a public media page URL',
+              prefixIcon: const Icon(Icons.link),
+              border: const OutlineInputBorder(),
+              suffixIcon: IconButton(
+                onPressed: _loadingInfo || _downloading ? null : _inspect,
+                icon: const Icon(Icons.search),
+                tooltip: 'Inspect media',
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _loadingInfo || _downloading || _url.text.trim().isEmpty
+                ? null
+                : _inspect,
+            icon: _loadingInfo
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.info_outline),
+            label: const Text('Get media information'),
+          ),
+          if (info != null) ...[
+            const SizedBox(height: 20),
+            Card(
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (info.thumbnailUrl != null)
+                    Image.network(
+                      info.thumbnailUrl!,
+                      height: 190,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          const SizedBox(height: 12),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          info.title,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 6),
+                        Text(info.uploader ?? 'Unknown publisher'),
+                        if (info.durationSeconds != null)
+                          Text('Duration: ${_duration(info.durationSeconds!)}'),
+                        if (info.ext != null) Text('Source format: ${info.ext}'),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Audio download',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Downloads the best available audio stream in its original container when supported. No re-encoding is requested.',
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _authorized,
+              onChanged: _downloading
+                  ? null
+                  : (value) => setState(() => _authorized = value ?? false),
+              title: const Text('I own this content or have permission to save it'),
+              subtitle: const Text(
+                'No DRM, account, paywall or access-control bypass.',
+              ),
+              controlAffinity: ListTileControlAffinity.leading,
+            ),
+            if (_downloading) ...[
+              LinearProgressIndicator(value: _progress),
+              const SizedBox(height: 6),
+              Text(
+                _progress == null
+                    ? 'Preparing download…'
+                    : '${(_progress! * 100).toStringAsFixed(1)}% complete'
+                        '${_eta == null ? '' : ' • ETA ${_eta}s'}',
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _cancel,
+                  icon: const Icon(Icons.cancel_outlined),
+                  label: const Text('Cancel'),
+                ),
+              ),
+            ] else
+              FilledButton.icon(
+                onPressed: _authorized ? _downloadAudio : null,
+                icon: const Icon(Icons.audio_file),
+                label: const Text('Download audio'),
+              ),
+          ],
+          if (_savedPath != null) ...[
+            const SizedBox(height: 12),
+            ListTile(
+              leading: const Icon(Icons.check_circle, color: Colors.green),
+              title: const Text('Saved to Library'),
+              subtitle: Text(
+                _savedPath!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Card(
+              color: Theme.of(context).colorScheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Text(_error!),
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          const Text(
+            'Use only with content you are allowed to download. Availability depends on the source and its terms. Protected or restricted streams are not supported by this app.',
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _duration(double seconds) {
+    final value = seconds.round();
+    final hours = value ~/ 3600;
+    final minutes = (value % 3600) ~/ 60;
+    final remaining = value % 60;
+    return hours > 0
+        ? '$hours:${minutes.toString().padLeft(2, '0')}:${remaining.toString().padLeft(2, '0')}'
+        : '$minutes:${remaining.toString().padLeft(2, '0')}';
+  }
+}
