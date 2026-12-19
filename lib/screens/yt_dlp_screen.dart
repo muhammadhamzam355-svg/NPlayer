@@ -39,6 +39,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
   }
 
   Future<void> _inspect() async {
+    if (_loadingInfo || _downloading || _updatingEngine) return;
     FocusScope.of(context).unfocus();
     final requestedUrl = _url.text.trim();
     setState(() {
@@ -63,7 +64,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
   }
 
   Future<void> _downloadAudio() async {
-    if (!_authorized ||
+    if (_downloading || _loadingInfo || _updatingEngine || !_authorized ||
         _info == null ||
         _inspectedUrl != _url.text.trim()) return;
     setState(() {
@@ -80,8 +81,10 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
         onProgress: (progress) {
           if (!mounted) return;
           setState(() {
-            _progress = progress.fraction;
-            _eta = progress.etaSeconds;
+            _progress = progress.fraction?.clamp(0.0, 1.0);
+            _eta = progress.etaSeconds == null
+                ? null
+                : progress.etaSeconds!.clamp(0, 24 * 60 * 60);
           });
         },
       );
@@ -130,8 +133,14 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
   }
 
   Future<void> _cancel() async {
-    await _service.cancel(_taskId);
-    if (mounted) setState(() => _downloading = false);
+    try {
+      final requested = await _service.cancel(_taskId);
+      if (mounted && requested) {
+        setState(() => _error = 'Cancellation requested…');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = _friendlyError(error));
+    }
   }
 
   String _friendlyError(Object error) {
@@ -171,6 +180,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           TextField(
+            enabled: !_downloading && !_loadingInfo && !_updatingEngine,
             controller: _url,
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.search,
