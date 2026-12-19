@@ -86,12 +86,13 @@ class DownloadManager {
 
   Future<void> resume(String id) async {
     var item = _items[id];
-    if (item == null || item.status == DownloadStatus.completed) return;
+    if (item == null || item.status == DownloadStatus.completed || _tokens.containsKey(id)) return;
     final file = File(item.filePath);
     final exists = await file.exists();
     final offset = exists ? await file.length() : 0;
     final token = CancelToken();
     _tokens[id] = token;
+    var transferOffset = offset;
     item = item.copyWith(
       status: DownloadStatus.downloading,
       receivedBytes: offset,
@@ -115,9 +116,9 @@ class DownloadManager {
         onReceiveProgress: (received, total) {
           final current = _items[id];
           if (current == null) return;
-          final expected = total > 0 ? total + offset : current.totalBytes;
+          final expected = total > 0 ? total + transferOffset : current.totalBytes;
           _items[id] = current.copyWith(
-            receivedBytes: offset + received,
+            receivedBytes: transferOffset + received,
             totalBytes: expected,
           );
           _emit();
@@ -130,6 +131,8 @@ class DownloadManager {
       if (offset > 0 && !isPartial) {
         // Server ignored Range. Restart cleanly instead of corrupting the file.
         await file.writeAsBytes([], flush: true);
+        transferOffset = 0;
+        _items[id] = _items[id]!.copyWith(receivedBytes: 0, totalBytes: 0);
       }
       final append = offset > 0 && isPartial;
       final sink = file.openWrite(mode: append ? FileMode.append : FileMode.write);
