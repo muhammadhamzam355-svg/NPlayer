@@ -18,6 +18,7 @@ class DownloadManager {
   final SharedPreferences _preferences;
   final Dio _dio;
   final Map<String, CancelToken> _tokens = {};
+  final Map<String, Completer<void>> _transferFinished = {};
   final Map<String, DownloadItem> _items = {};
   final _changes = StreamController<List<DownloadItem>>.broadcast();
   bool _queuePumpRunning = false;
@@ -109,11 +110,24 @@ class DownloadManager {
 
   Future<void> resume(String id) async {
     var item = _items[id];
-    if (item == null || item.status == DownloadStatus.completed || _tokens.containsKey(id)) return;
+    if (item == null || item.status == DownloadStatus.completed) return;
+    if (_tokens.containsKey(id)) {
+      if (item.status != DownloadStatus.paused) return;
+      final finished = _transferFinished[id];
+      if (finished != null) await finished.future;
+      item = _items[id];
+      if (item == null ||
+          item.status != DownloadStatus.paused ||
+          _tokens.containsKey(id)) {
+        return;
+      }
+    }
     final file = File(item.filePath);
     final exists = await file.exists();
     final offset = exists ? await file.length() : 0;
     final token = CancelToken();
+    final transferFinished = Completer<void>();
+    _transferFinished[id] = transferFinished;
     _tokens[id] = token;
     var transferOffset = offset;
     item = item.copyWith(
@@ -201,6 +215,8 @@ class DownloadManager {
       }
     } finally {
       _tokens.remove(id);
+      _transferFinished.remove(id);
+      if (!transferFinished.isCompleted) transferFinished.complete();
       await _persist();
       _emit();
       if (!_queuePumpRunning) unawaited(_pumpQueue());
