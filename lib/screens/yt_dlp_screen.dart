@@ -162,7 +162,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
       return 'This feature is not supported on this device or platform.';
     }
     return value.replaceFirst(
-      RegExp(r'^(Exception|ArgumentError):\\s*'),
+      RegExp(r'^(Exception|ArgumentError):\s*'),
       '',
     );
   }
