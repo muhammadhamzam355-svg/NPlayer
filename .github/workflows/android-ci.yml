@@ -36,13 +36,18 @@ jobs:
     name: Build optimized Android APKs
     needs: quality
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Generate Gradle wrapper files
         run: |
           flutter create --platforms=android --org com.novaplayer.app --project-name novaplayer /tmp/novaplayer-scaffold
@@ -53,21 +58,32 @@ jobs:
           chmod +x android/gradlew
       - name: Resolve dependencies
         run: flutter pub get
-      - name: Build split release APKs
+      - name: Build optimized split-per-ABI APKs
         run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
-      - name: Report APK sizes
+      - name: Verify APK outputs and report sizes
         shell: bash
         run: |
           set -euo pipefail
-          find build/app/outputs/flutter-apk -maxdepth 1 -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
+          shopt -s nullglob
+          apks=(build/app/outputs/flutter-apk/*.apk)
+          if (( ${#apks[@]} == 0 )); then
+            echo "No release APKs were produced."
+            exit 1
+          fi
+          mkdir -p build/release-report
+          : > build/release-report/apk-sizes.txt
+          for apk in "${apks[@]}"; do
             bytes=$(stat -c%s "$apk")
             mib=$(awk -v n="$bytes" 'BEGIN { printf "%.2f", n/1048576 }')
-            echo "$apk: ${mib} MiB"
+            printf '%s %s bytes (%s MiB)\n' "$(basename "$apk")" "$bytes" "$mib" | tee -a build/release-report/apk-sizes.txt
           done
-      - name: Upload release APKs
+          sha256sum "${apks[@]}" > build/release-report/SHA256SUMS.txt
+      - name: Upload release APKs and build report
         uses: actions/upload-artifact@v4
         with:
-          name: NovaPlayer-release-apks
-          path: build/app/outputs/flutter-apk/*.apk
+          name: NovaPlayer-release-candidate
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            build/release-report/*
           if-no-files-found: error
           retention-days: 14
