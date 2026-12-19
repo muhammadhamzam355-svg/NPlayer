@@ -1,30 +1,27 @@
 # NovaPlayer
 
-NovaPlayer is an original Android-first browser, authorized media downloader and offline media library.
+NovaPlayer is an original Flutter Android application with a real WebView browser foundation and a four-destination interface.
 
-## Current foundation
-- Flutter + Dart application
-- Exactly four bottom destinations: Browser, Downloads, Library, Settings
-- Dark/light theme toggle
-- Browser discovery dashboard and address entry
-- Download and media-library empty states
-- Settings dashboard
-- Download-format selector preview (not connected to any source yet)
+## Implemented in this milestone
+- Android Flutter project foundation and CI pipeline.
+- Real HTTP/HTTPS WebView navigation, address/search input, progress, back/forward/reload and main-frame error handling.
+- Four primary destinations: Browser, Downloads, Library and Settings.
+- Persisted dark/light theme preference.
+- Android release CI builds split-per-ABI APKs and reports each artifact size.
+- Widget tests for navigation and persisted theme.
 
-## Download safety
-Downloads must use an official, authorized source mechanism. Never bypass DRM, authentication, paywalls, access controls, or platform restrictions. Resolution/format options must come from the authorized provider, not be guessed or scraped from protected player internals.
+## Not yet implemented
+The Downloads and Library pages are currently UI foundations. A production download queue, authorized source adapters, local media indexing, video/audio playback, playlists, notifications, and complete privacy controls still require implementation and device testing. Do not treat these placeholders as working features.
 
-## Run locally
-```bash
+## Download policy
+Only save media through official/authorized mechanisms. Do not bypass DRM, authentication, paywalls, access controls or platform restrictions. Do not scrape protected player internals. Format choices must be supplied by an authorized provider.
+
+## Build
+```sh
 flutter pub get
-flutter analyze
+flutter analyze --fatal-infos
 flutter test
-flutter run
+flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
 ```
 
-## Roadmap
-1. WebView browser, tabs, bookmarks and history
-2. Authorized-source download adapters and task queue
-3. Local media indexing and storage management
-4. Video/audio playback, playlists and background audio
-5. Android CI, integration tests and release build
+Split APKs target individual CPU architectures and are smaller than a universal APK. Actual size depends on Flutter engine, plugins, ABI and build toolchain; CI reports measured sizes rather than promising a fixed size.
