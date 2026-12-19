@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -43,7 +44,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
         final player = AudioPlayer();
         _audio = player;
         await player.setFilePath(widget.path);
-        await player.play();
+        unawaited(player.play());
         if (mounted) setState(() {});
       } else {
         throw UnsupportedError('This file type is not supported by the built-in player.');
@@ -56,7 +57,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
   @override
   void dispose() {
     _video?.dispose();
-    _audio?.dispose();
+    if (_audio != null) unawaited(_audio!.dispose());
     super.dispose();
   }
 
