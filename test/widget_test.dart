@@ -20,8 +20,8 @@ void main() {
 
   testWidgets('theme preference is persisted', (tester) async {
     final preferences = await SharedPreferences.getInstance();
-    await tester.pumpWidget(NovaPlayerApp(preferences: preferences));
-    await tester.tap(find.text('Settings'));
+    await tester.pumpWidget(NovaPlayerApp(preferences: preferences, enableBrowser: false));
+    await tester.tap(find.text('Settings').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dark theme'));
     await tester.pumpAndSettle();
