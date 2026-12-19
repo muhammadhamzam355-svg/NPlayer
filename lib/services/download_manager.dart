@@ -45,7 +45,7 @@ class DownloadManager {
             ? item.copyWith(status: DownloadStatus.paused)
             : item;
       }
-      _persist();
+      unawaited(_persist());
     } catch (_) {
       // Corrupt queue metadata must not prevent the application from starting.
       _preferences.remove(_storageKey);
