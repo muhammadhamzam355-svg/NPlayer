@@ -58,8 +58,8 @@ class YtDlpService {
 
   Future<bool> cancel(String taskId) => Ytdlp.cancel(taskId);
 
-  Future<void> updateEngine() async {
+  Future<String> updateEngine() async {
     await initialize();
-    await Ytdlp.update();
+    return Ytdlp.update();
   }
 }
