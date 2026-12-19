@@ -1,22 +1,27 @@
-# NovaPlayer
+# NPlayer
 
-NovaPlayer is an original Flutter Android application with a real WebView browser foundation and a four-destination interface.
+NPlayer is an Android-first Flutter media browser and offline media organizer.
 
-## Implemented in this milestone
-- Android Flutter project foundation and CI pipeline.
-- Real HTTP/HTTPS WebView navigation, address/search input, progress, back/forward/reload and main-frame error handling.
+## Current implementation
 - Four primary destinations: Browser, Downloads, Library and Settings.
-- Persisted dark/light theme preference.
-- Android release CI builds split-per-ABI APKs and reports each artifact size.
-- Widget tests for navigation and persisted theme.
+- WebView browser with HTTP/HTTPS navigation, search, back/forward, reload and loading/error states.
+- Persistent dark/light theme preference.
+- Persistent direct-file download queue with progress, pause, resume, cancel and removal controls.
+- Range-based resume when the origin server supports HTTP byte ranges; a server that ignores ranges is handled by restarting the transfer.
+- Download queue is stored locally and interrupted active items restore as paused.
+- Library imports user-selected local media/document files using Android's system file picker; it does not silently scan private or shared storage.
+- Built-in local audio playback via just_audio and local video playback via video_player.
+- Unit tests for download task serialization/progress and widget tests for navigation/theme.
 
-## Not yet implemented
-The Downloads and Library pages are currently UI foundations. A production download queue, authorized source adapters, local media indexing, video/audio playback, playlists, notifications, and complete privacy controls still require implementation and device testing. Do not treat these placeholders as working features.
+## Important limitations
+- Downloads are for direct file URLs only and require the user to confirm they have permission to save the file. This app does not extract protected media streams, bypass DRM, authentication, paywalls, or platform restrictions.
+- Download execution is currently foreground-only. Android WorkManager/background execution, notifications, robust retry scheduling and process-death transfer recovery are not implemented.
+- Library selection is user-initiated and in-memory for the current app session; persistent library indexing, playlists, artwork scanning and file metadata database remain to be implemented.
+- Audio/video playback is local-file playback. Background audio service, lock-screen controls, subtitles, multi-audio track selection, PiP and advanced hardware decoder controls remain to be implemented.
+- Browser multi-tab management, bookmarks, persistent browsing history, private mode and desktop mode remain to be implemented.
+- The current release workflow is intended to analyze, test and build split-per-ABI APKs. A successful workflow run and measured APK size must be checked before calling a release verified.
 
-## Download policy
-Only save media through official/authorized mechanisms. Do not bypass DRM, authentication, paywalls, access controls or platform restrictions. Do not scrape protected player internals. Format choices must be supplied by an authorized provider.
-
-## Build
+## Build locally
 ```sh
 flutter pub get
 flutter analyze --fatal-infos
@@ -24,4 +29,8 @@ flutter test
 flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/symbols
 ```
 
-Split APKs target individual CPU architectures and are smaller than a universal APK. Actual size depends on Flutter engine, plugins, ABI and build toolchain; CI reports measured sizes rather than promising a fixed size.
+## Release signing
+The CI build currently uses the default debug signing configuration for installable test artifacts. Before Play Store or public distribution, configure a private release keystore and store its credentials only in protected GitHub Actions secrets. Never commit keystore files or passwords.
+
+## Download policy
+Save only files from sources that explicitly permit downloading. A user confirmation checkbox is not a substitute for provider authorization. The app must not bypass DRM, authentication, paywalls, access controls or platform restrictions.
