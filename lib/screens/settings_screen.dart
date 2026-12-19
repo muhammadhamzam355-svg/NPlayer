@@ -122,8 +122,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _saveBool('clear_browser_on_exit', value);
             },
             secondary: const Icon(Icons.cleaning_services_outlined),
-            title: const Text('Clear browsing data on exit'),
-            subtitle: const Text('Preference saved; automatic clearing is not yet connected'),
+            title: const Text('Clear history when app is closed'),
+            subtitle: const Text('Clears saved browsing history when the app moves to the background'),
           ),
           ListTile(
             leading: const Icon(Icons.delete_outline),
