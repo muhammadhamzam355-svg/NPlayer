@@ -54,6 +54,7 @@ class YtDlpService {
       url: uri.toString(),
       outputDir: output.path,
       taskId: taskId,
+      format: 'bestaudio/best',
       onProgress: onProgress,
     );
   }
