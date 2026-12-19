@@ -270,7 +270,9 @@ class DownloadManager {
     );
   }
 
-  void _emit() => _changes.add(items);
+  void _emit() {
+    if (!_changes.isClosed) _changes.add(items);
+  }
 
   String _nameFromUri(Uri uri) {
     final segment = uri.pathSegments.isEmpty ? '' : uri.pathSegments.last;
