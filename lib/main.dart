@@ -51,15 +51,16 @@ class _NovaPlayerAppState extends State<NovaPlayerApp> {
         ),
         useMaterial3: true,
       ),
-      home: NovaShell(isDark: _dark, onThemeChanged: _setTheme),
+      home: NovaShell(isDark: _dark, onThemeChanged: _setTheme, enableBrowser: widget.enableBrowser),
     );
   }
 }
 
 class NovaShell extends StatefulWidget {
-  const NovaShell({super.key, required this.isDark, required this.onThemeChanged});
+  const NovaShell({super.key, required this.isDark, required this.onThemeChanged, required this.enableBrowser});
   final bool isDark;
   final ValueChanged<bool> onThemeChanged;
+  final bool enableBrowser;
 
   @override
   State<NovaShell> createState() => _NovaShellState();
@@ -71,7 +72,7 @@ class _NovaShellState extends State<NovaShell> {
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      enableBrowser ? const BrowserScreen() : const Center(child: Text('Browser test placeholder')),
+      widget.enableBrowser ? const BrowserScreen() : const Center(child: Text('Browser test placeholder')),
       const DownloadsPage(),
       const LibraryPage(),
       SettingsScreen(isDark: widget.isDark, onThemeChanged: widget.onThemeChanged),
