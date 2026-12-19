@@ -126,7 +126,33 @@ class DownloadManager {
       }
       final append = offset > 0 && isPartial;
       final contentRange = response.headers.value('content-range');
-      final rangeMatch = contentRange == null ? null : RegExp(r'/([0-9]+)
+      final rangeMatch = contentRange == null ? null : RegExp(r'/([0-9]+)$').firstMatch(contentRange);
+      final contentLength = int.tryParse(response.headers.value(Headers.contentLengthHeader) ?? '');
+      final responseTotal = rangeMatch != null
+          ? int.tryParse(rangeMatch.group(1)!)
+          : contentLength == null ? null : contentLength + transferOffset;
+      final initial = _items[id]!;
+      _items[id] = initial.copyWith(receivedBytes: transferOffset, totalBytes: responseTotal ?? initial.totalBytes);
+      var received = transferOffset;
+      var lastPersisted = transferOffset;
+      final sink = file.openWrite(mode: append ? FileMode.append : FileMode.write);
+      try {
+        await for (final chunk in body.stream) {
+          if (token.isCancelled) break;
+          sink.add(chunk);
+          received += chunk.length;
+          final current = _items[id];
+          if (current != null) {
+            _items[id] = current.copyWith(receivedBytes: received);
+            _emit();
+          }
+          if (received - lastPersisted >= 1024 * 1024) {
+            await _persist();
+            lastPersisted = received;
+          }
+        }
+        await sink.flush();
+      } finally {
         await sink.close();
       }
       if (token.isCancelled) return;
