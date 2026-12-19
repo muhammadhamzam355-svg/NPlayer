@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'screens/downloads_screen.dart';
 import 'screens/library_screen.dart';
+import 'services/browser_store.dart';
 
 const _brand = Color(0xFF8B5CF6);
 const _background = Color(0xFF090A13);
@@ -117,12 +118,16 @@ class _BrowserScreenState extends State<BrowserScreen> {
   late final WebViewController _web;
   bool _started = false;
   bool _loading = false;
+  BrowserStore? _store;
+  List<String> _history = const [];
+  List<String> _bookmarks = const [];
   int _progress = 0;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _loadBrowserStore();
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(_background)
@@ -133,11 +138,16 @@ class _BrowserScreenState extends State<BrowserScreen> {
           _error = null;
           _address.text = url;
         }),
-        onPageFinished: (url) => setState(() {
-          _loading = false;
-          _progress = 100;
-          _address.text = url;
-        }),
+        onPageFinished: (url) {
+          _store?.addVisit(url).then((_) {
+            if (mounted) setState(() => _history = _store!.history);
+          });
+          if (mounted) setState(() {
+            _loading = false;
+            _progress = 100;
+            _address.text = url;
+          });
+        },
         onWebResourceError: (error) => setState(() {
           if (error.isForMainFrame ?? false) {
             _loading = false;
@@ -145,6 +155,34 @@ class _BrowserScreenState extends State<BrowserScreen> {
           }
         }),
       ));
+  }
+
+  Future<void> _loadBrowserStore() async {
+    final store = await BrowserStore.create();
+    if (!mounted) return;
+    setState(() {
+      _store = store;
+      _history = store.history;
+      _bookmarks = store.bookmarks;
+    });
+  }
+
+  Future<void> _toggleBookmark() async {
+    final url = _address.text.trim();
+    if (_store == null || url.isEmpty) return;
+    await _store!.toggleBookmark(url);
+    if (mounted) setState(() => _bookmarks = _store!.bookmarks);
+    _showMessage(_bookmarks.contains(url) ? 'Bookmark saved.' : 'Bookmark removed.');
+  }
+
+  Future<void> _showBrowserList(String title, List<String> entries) async {
+    await showModalBottomSheet<void>(context: context, builder: (sheetContext) => SafeArea(child: SizedBox(
+      height: 420,
+      child: Column(children: [
+        ListTile(title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)), trailing: title == 'History' ? TextButton(onPressed: () async { await _store?.clearHistory(); if (mounted) setState(() => _history = const []); if (sheetContext.mounted) Navigator.pop(sheetContext); }, child: const Text('Clear')) : null),
+        Expanded(child: entries.isEmpty ? const Center(child: Text('Nothing here yet')) : ListView.builder(itemCount: entries.length, itemBuilder: (_, index) => ListTile(leading: const Icon(Icons.language), title: Text(entries[index], maxLines: 1, overflow: TextOverflow.ellipsis), onTap: () { Navigator.pop(sheetContext); _navigate(entries[index]); }))),
+      ]),
+    )));
   }
 
   @override
@@ -211,6 +249,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
             ),
           ),
         ),
+        if (_history.isNotEmpty || _bookmarks.isNotEmpty)
+          Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 0), child: Row(children: [
+            if (_history.isNotEmpty) Expanded(child: OutlinedButton.icon(onPressed: () => _showBrowserList('History', _history), icon: const Icon(Icons.history), label: const Text('History'))),
+            if (_history.isNotEmpty && _bookmarks.isNotEmpty) const SizedBox(width: 8),
+            if (_bookmarks.isNotEmpty) Expanded(child: OutlinedButton.icon(onPressed: () => _showBrowserList('Bookmarks', _bookmarks), icon: const Icon(Icons.bookmark_outline), label: const Text('Bookmarks'))),
+          ])),
         const SizedBox(height: 18),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -268,6 +312,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
               ),
             ),
           ),
+          IconButton(tooltip: 'Bookmark', onPressed: _toggleBookmark, icon: Icon(_bookmarks.contains(_address.text) ? Icons.bookmark : Icons.bookmark_add_outlined)),
           IconButton(tooltip: 'Reload', onPressed: () => _web.reload(), icon: const Icon(Icons.refresh)),
           IconButton(tooltip: 'Close page', onPressed: () => setState(() => _started = false), icon: const Icon(Icons.close)),
         ]),
