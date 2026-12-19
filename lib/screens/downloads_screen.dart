@@ -37,8 +37,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Add authorized download'),
           content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Direct file URL', hintText: 'https://example.com/file.mp4')),
-            TextField(controller: name, decoration: const InputDecoration(labelText: 'File name (optional)')),
+            TextField(controller: url, onChanged: (_) => setDialogState(() {}), keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Direct file URL', hintText: 'https://example.com/file.mp4')),
+            TextField(controller: name, onChanged: (_) => setDialogState(() {}), decoration: const InputDecoration(labelText: 'File name (optional)')),
             const SizedBox(height: 8),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
@@ -56,7 +56,11 @@ class _DownloadsPageState extends State<DownloadsPage> {
         ),
       ),
     );
-    if (accepted != true || !mounted) return;
+    if (accepted != true || !mounted) {
+      url.dispose();
+      name.dispose();
+      return;
+    }
     try {
       await _manager?.enqueue(url: url.text.trim(), fileName: name.text.trim().isEmpty ? null : name.text.trim(), sourceAllowsDownload: authorized);
       if (mounted) _message('Download added to queue.');
