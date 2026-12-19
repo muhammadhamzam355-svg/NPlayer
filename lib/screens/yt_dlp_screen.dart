@@ -155,11 +155,16 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
     if (error is YtdlpCancelledException) {
       return 'Download cancelled.';
     }
+    if (error is FormatException) return error.message;
+    if (error is StateError) return error.message;
     final value = error.toString();
     if (value.contains('UnsupportedError')) {
       return 'This feature is not supported on this device or platform.';
     }
-    return value.replaceFirst('Exception: ', '');
+    return value.replaceFirst(
+      RegExp(r'^(Exception|ArgumentError):\\s*'),
+      '',
+    );
   }
 
   @override
