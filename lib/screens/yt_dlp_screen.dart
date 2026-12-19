@@ -121,6 +121,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
             controller: _url,
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.search,
+            onChanged: (_) => setState(() {}),
             onSubmitted: (_) => _inspect(),
             decoration: InputDecoration(
               labelText: 'Media page URL',
