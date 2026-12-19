@@ -87,6 +87,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
           size: stat.size,
           extension: path.split('.').last.toLowerCase(),
           addedAt: DateTime.now(),
+          kind: 'Music',
         ),
       ]);
       if (mounted) setState(() => _savedPath = path);
