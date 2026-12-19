@@ -24,8 +24,33 @@ class NovaPlayerApp extends StatefulWidget {
   State<NovaPlayerApp> createState() => _NovaPlayerAppState();
 }
 
-class _NovaPlayerAppState extends State<NovaPlayerApp> {
+class _NovaPlayerAppState extends State<NovaPlayerApp> with WidgetsBindingObserver {
   late bool _dark = widget.preferences.getBool('dark_theme') ?? true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _clearHistoryIfConfigured();
+    }
+  }
+
+  Future<void> _clearHistoryIfConfigured() async {
+    if (!(widget.preferences.getBool('clear_browser_on_exit') ?? false)) return;
+    final store = await BrowserStore.create();
+    await store.clearHistory();
+  }
 
   Future<void> _setTheme(bool value) async {
     setState(() => _dark = value);
