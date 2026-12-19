@@ -1,6 +1,8 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../models/library_entry.dart';
+import '../services/library_store.dart';
 import 'media_player_screen.dart';
 
 class LibraryPage extends StatefulWidget {
@@ -11,7 +13,9 @@ class LibraryPage extends StatefulWidget {
 }
 
 class _LibraryPageState extends State<LibraryPage> {
-  final List<PlatformFile> _files = [];
+  late final Future<LibraryStore> _storeFuture = LibraryStore.create();
+  LibraryStore? _store;
+  List<LibraryEntry> _entries = const [];
   String _filter = 'All';
   String _query = '';
 
@@ -19,6 +23,11 @@ class _LibraryPageState extends State<LibraryPage> {
   static const _audio = {'mp3', 'm4a', 'aac', 'wav', 'ogg', 'flac', 'opus'};
   static const _images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'};
   static const _docs = {'pdf', 'txt', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'};
+
+  @override
+  void dispose() {
+    super.dispose();
+  }
 
   Future<void> _import() async {
     try {
@@ -29,81 +38,235 @@ class _LibraryPageState extends State<LibraryPage> {
         withData: false,
       );
       if (result == null || !mounted) return;
-      setState(() {
-        for (final file in result.files) {
-          if (file.path != null && _files.every((existing) => existing.path != file.path)) {
-            _files.add(file);
-          }
-        }
-      });
+      final store = _store;
+      if (store == null) return;
+      final now = DateTime.now();
+      final imported = result.files
+          .where((file) => file.path != null)
+          .map((file) => LibraryEntry(
+                path: file.path!,
+                name: file.name,
+                size: file.size,
+                extension: file.extension?.toLowerCase() ?? '',
+                addedAt: now,
+              ))
+          .toList();
+      await store.addAll(imported);
+      if (!mounted) return;
+      setState(() => _entries = store.entries);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${imported.length} file(s) added to your library.')),
+      );
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not import files: $error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not import files: $error')),
+        );
+      }
     }
   }
 
-  String _category(PlatformFile file) {
-    final ext = file.extension?.toLowerCase() ?? '';
-    if (_video.contains(ext)) return 'Videos';
-    if (_audio.contains(ext)) return 'Music';
-    if (_images.contains(ext)) return 'Images';
+  String _category(LibraryEntry file) {
+    if (_video.contains(file.extension)) return 'Videos';
+    if (_audio.contains(file.extension)) return 'Music';
+    if (_images.contains(file.extension)) return 'Images';
     return 'Documents';
   }
 
+  Future<void> _remove(LibraryEntry file) async {
+    final store = _store;
+    if (store == null) return;
+    await store.remove(file.path);
+    if (mounted) setState(() => _entries = store.entries);
+  }
+
   @override
-  Widget build(BuildContext context) {
-    final visible = _files.where((file) {
-      final categoryMatches = _filter == 'All' || _category(file) == _filter;
-      return categoryMatches && file.name.toLowerCase().contains(_query.toLowerCase());
-    }).toList();
-    return Scaffold(
-      appBar: AppBar(title: const Text('Library'), actions: [
-        IconButton(onPressed: _import, tooltip: 'Import media', icon: const Icon(Icons.add)),
-      ]),
-      floatingActionButton: FloatingActionButton.extended(onPressed: _import, icon: const Icon(Icons.folder_open), label: const Text('Import files')),
-      body: Column(children: [
-        Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 10), child: TextField(
-          onChanged: (value) => setState(() => _query = value),
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search your imported files', border: OutlineInputBorder()),
-        )),
-        SingleChildScrollView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
-          for (final category in ['All', 'Videos', 'Music', 'Images', 'Documents'])
-            Padding(padding: const EdgeInsets.only(right: 8), child: ChoiceChip(label: Text(category), selected: _filter == category, onSelected: (_) => setState(() => _filter = category))),
-        ])),
-        Expanded(child: visible.isEmpty
-          ? Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) => FutureBuilder<LibraryStore>(
+        future: _storeFuture,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _emptyState('Library unavailable', snapshot.error.toString());
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          final store = _store ??= snapshot.data!;
+          if (_entries.isEmpty && store.entries.isNotEmpty) {
+            _entries = store.entries;
+          }
+          final visible = _entries.where((file) {
+            final categoryMatches = _filter == 'All' || _category(file) == _filter;
+            return categoryMatches &&
+                file.name.toLowerCase().contains(_query.toLowerCase());
+          }).toList();
+
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('Library'),
+              actions: [
+                IconButton(
+                  onPressed: _import,
+                  tooltip: 'Import media',
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+            floatingActionButton: FloatingActionButton.extended(
+              onPressed: _import,
+              icon: const Icon(Icons.folder_open),
+              label: const Text('Import files'),
+            ),
+            body: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                  child: TextField(
+                    onChanged: (value) => setState(() => _query = value),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      hintText: 'Search your library',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      for (final category in [
+                        'All',
+                        'Videos',
+                        'Music',
+                        'Images',
+                        'Documents'
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(category),
+                            selected: _filter == category,
+                            onSelected: (_) =>
+                                setState(() => _filter = category),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: visible.isEmpty
+                      ? _emptyState(
+                          _entries.isEmpty
+                              ? 'Your library is empty'
+                              : 'No matching files',
+                          'Import files you own from your device. Your library list is saved on this device.',
+                        )
+                      : ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
+                          itemCount: visible.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 4),
+                          itemBuilder: (context, index) {
+                            final file = visible[index];
+                            final category = _category(file);
+                            final playable = _video.contains(file.extension) ||
+                                _audio.contains(file.extension);
+                            return Card(
+                              child: ListTile(
+                                leading: Icon(
+                                  category == 'Videos'
+                                      ? Icons.movie
+                                      : category == 'Music'
+                                          ? Icons.music_note
+                                          : category == 'Images'
+                                              ? Icons.image
+                                              : Icons.description,
+                                  color: const Color(0xFF8B5CF6),
+                                ),
+                                title: Text(
+                                  file.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: Text(
+                                  '$category • ${_formatSize(file.size)}',
+                                ),
+                                trailing: PopupMenuButton<String>(
+                                  onSelected: (action) {
+                                    if (action == 'remove') _remove(file);
+                                    if (action == 'info') {
+                                      showDialog<void>(
+                                        context: context,
+                                        builder: (context) => AlertDialog(
+                                          title: Text(file.name),
+                                          content: SelectableText(
+                                            'Location: ${file.path}\nSize: ${_formatSize(file.size)}\nAdded: ${file.addedAt}',
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context),
+                                              child: const Text('Close'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(
+                                      value: 'info',
+                                      child: Text('File information'),
+                                    ),
+                                    PopupMenuItem(
+                                      value: 'remove',
+                                      child: Text('Remove from library'),
+                                    ),
+                                  ],
+                                ),
+                                onTap: playable
+                                    ? () => Navigator.of(context).push(
+                                          MaterialPageRoute(
+                                            builder: (_) => MediaPlayerScreen(
+                                              path: file.path,
+                                              title: file.name,
+                                            ),
+                                          ),
+                                        )
+                                    : () => ScaffoldMessenger.of(context)
+                                        .showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Preview is available for audio and video files.',
+                                            ),
+                                          ),
+                                        ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      );
+
+  Widget _emptyState(String title, String detail) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
               const Icon(Icons.video_library_outlined, size: 54),
               const SizedBox(height: 12),
-              Text(_files.isEmpty ? 'Your library is empty' : 'No matching files', style: Theme.of(context).textTheme.titleMedium),
+              Text(title, style: Theme.of(context).textTheme.titleMedium),
               const SizedBox(height: 6),
-              const Text('Import files you own from your device. They remain in their original locations.', textAlign: TextAlign.center),
-            ])))
-          : ListView.separated(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 90),
-              itemCount: visible.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 4),
-              itemBuilder: (context, index) {
-                final file = visible[index];
-                final category = _category(file);
-                final playable = _video.contains(file.extension?.toLowerCase()) || _audio.contains(file.extension?.toLowerCase());
-                return Card(child: ListTile(
-                  leading: Icon(category == 'Videos' ? Icons.movie : category == 'Music' ? Icons.music_note : category == 'Images' ? Icons.image : Icons.description, color: const Color(0xFF8B5CF6)),
-                  title: Text(file.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('$category • ${_formatSize(file.size)}'),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (action) {
-                      if (action == 'remove') setState(() => _files.removeWhere((item) => item.path == file.path));
-                    },
-                    itemBuilder: (_) => const [PopupMenuItem(value: 'remove', child: Text('Remove from library'))],
-                  ),
-                  onTap: playable && file.path != null
-                    ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MediaPlayerScreen(path: file.path!, title: file.name)))
-                    : () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Preview is available for audio and video files.'))),
-                ));
-              },
-            )),
-      ]),
-    );
-  }
+              Text(detail, textAlign: TextAlign.center),
+            ],
+          ),
+        ),
+      );
 
   String _formatSize(int bytes) {
     if (bytes < 1024) return '$bytes B';
