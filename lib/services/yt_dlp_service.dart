@@ -9,8 +9,17 @@ class YtDlpService {
   static final YtDlpService instance = YtDlpService._();
   Future<void>? _initialization;
 
-  Future<void> initialize() {
-    return _initialization ??= Ytdlp.init();
+  Future<void> initialize() async {
+    final current = _initialization;
+    if (current != null) return current;
+    final pending = Ytdlp.init();
+    _initialization = pending;
+    try {
+      await pending;
+    } catch (_) {
+      _initialization = null;
+      rethrow;
+    }
   }
 
   Uri validateUrl(String rawUrl) {
