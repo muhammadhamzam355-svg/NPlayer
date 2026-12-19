@@ -18,6 +18,7 @@ jobs:
   quality:
     name: Analyze and test
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -35,12 +36,21 @@ jobs:
     name: Build optimized Android APKs
     needs: quality
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+      - name: Generate Gradle wrapper files
+        run: |
+          flutter create --platforms=android --org com.novaplayer.app --project-name novaplayer /tmp/novaplayer-scaffold
+          mkdir -p android/gradle/wrapper
+          cp /tmp/novaplayer-scaffold/android/gradlew android/
+          cp /tmp/novaplayer-scaffold/android/gradlew.bat android/
+          cp /tmp/novaplayer-scaffold/android/gradle/wrapper/* android/gradle/wrapper/
+          chmod +x android/gradlew
       - name: Resolve dependencies
         run: flutter pub get
       - name: Build split release APKs
