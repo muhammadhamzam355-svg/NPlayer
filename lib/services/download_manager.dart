@@ -20,6 +20,7 @@ class DownloadManager {
   final Map<String, CancelToken> _tokens = {};
   final Map<String, DownloadItem> _items = {};
   final _changes = StreamController<List<DownloadItem>>.broadcast();
+  bool _queuePumpRunning = false;
 
   Stream<List<DownloadItem>> get changes => _changes.stream;
   List<DownloadItem> get items => List.unmodifiable(_items.values.toList()
@@ -29,6 +30,7 @@ class DownloadManager {
     final prefs = await SharedPreferences.getInstance();
     final manager = DownloadManager._(prefs, dio ?? Dio());
     manager._restore();
+    unawaited(manager._pumpQueue());
     return manager;
   }
 
@@ -80,8 +82,29 @@ class DownloadManager {
     _items[item.id] = item;
     await _persist();
     _emit();
-    unawaited(resume(item.id));
+    unawaited(_pumpQueue());
     return item;
+  }
+
+  /// Runs queued tasks one at a time to avoid saturating mobile storage/network.
+  Future<void> _pumpQueue() async {
+    if (_queuePumpRunning) return;
+    _queuePumpRunning = true;
+    try {
+      while (true) {
+        DownloadItem? next;
+        for (final candidate in items.reversed) {
+          if (candidate.status == DownloadStatus.queued) {
+            next = candidate;
+            break;
+          }
+        }
+        if (next == null) break;
+        await resume(next.id);
+      }
+    } finally {
+      _queuePumpRunning = false;
+    }
   }
 
   Future<void> resume(String id) async {
@@ -180,6 +203,7 @@ class DownloadManager {
       _tokens.remove(id);
       await _persist();
       _emit();
+      if (!_queuePumpRunning) unawaited(_pumpQueue());
     }
   }
 
