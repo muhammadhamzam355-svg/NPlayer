@@ -19,6 +19,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
   final _url = TextEditingController();
   final _service = YtDlpService.instance;
   VideoInfo? _info;
+  String? _inspectedUrl;
   bool _authorized = false;
   bool _loadingInfo = false;
   bool _downloading = false;
@@ -39,16 +40,21 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
 
   Future<void> _inspect() async {
     FocusScope.of(context).unfocus();
+    final requestedUrl = _url.text.trim();
     setState(() {
       _loadingInfo = true;
       _error = null;
       _info = null;
+      _inspectedUrl = null;
       _savedPath = null;
     });
     try {
-      final info = await _service.inspect(_url.text);
-      if (!mounted) return;
-      setState(() => _info = info);
+      final info = await _service.inspect(requestedUrl);
+      if (!mounted || _url.text.trim() != requestedUrl) return;
+      setState(() {
+        _info = info;
+        _inspectedUrl = requestedUrl;
+      });
     } catch (error) {
       if (mounted) setState(() => _error = _friendlyError(error));
     } finally {
@@ -57,7 +63,9 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
   }
 
   Future<void> _downloadAudio() async {
-    if (!_authorized || _info == null) return;
+    if (!_authorized ||
+        _info == null ||
+        _inspectedUrl != _url.text.trim()) return;
     setState(() {
       _downloading = true;
       _progress = null;
@@ -79,6 +87,9 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
       );
       final file = File(path);
       final stat = await file.stat();
+      if (stat.type != FileSystemEntityType.file || stat.size <= 0) {
+        throw StateError('The media engine returned an empty or invalid output file.');
+      }
       final store = await LibraryStore.create();
       await store.addAll([
         LibraryEntry(
@@ -142,7 +153,9 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
         title: const Text('yt-dlp media'),
         actions: [
           IconButton(
-            onPressed: _updatingEngine || _downloading ? null : _updateEngine,
+            onPressed: _updatingEngine || _downloading || _loadingInfo
+                ? null
+                : _updateEngine,
             tooltip: 'Update yt-dlp engine',
             icon: _updatingEngine
                 ? const SizedBox(
@@ -163,6 +176,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
             textInputAction: TextInputAction.search,
             onChanged: (_) => setState(() {
               _info = null;
+              _inspectedUrl = null;
               _authorized = false;
               _savedPath = null;
               _error = null;
