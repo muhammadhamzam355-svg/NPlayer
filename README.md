@@ -14,6 +14,9 @@ NPlayer is an Android-first Flutter media browser and offline media organizer.
 - Built-in local audio playback via just_audio and local video playback via video_player, with seeking and playback-speed controls.
 - Unit tests for download task serialization/progress and widget tests for navigation/theme.
 
+## Third-party licensing
+- See [third-party notices](docs/THIRD_PARTY_NOTICES.md). The Android yt-dlp backend includes GPL-3.0-licensed youtubedl-android code; review distribution obligations before publishing builds.
+
 ## Important limitations
 - Direct-file downloads require user confirmation of permission. yt-dlp is limited to content the user owns or is explicitly permitted to save; the app does not provide cookie import, login automation, DRM bypass, paywall bypass or access-control circumvention.
 - Download execution is currently foreground-only. Android WorkManager/background execution, notifications, robust retry scheduling and process-death transfer recovery are not implemented. Queued downloads run sequentially while the app process is active.
