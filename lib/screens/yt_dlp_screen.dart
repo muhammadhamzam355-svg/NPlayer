@@ -59,7 +59,9 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
         _inspectedUrl = requestedUrl;
       });
     } catch (error) {
-      if (mounted) setState(() => _error = _friendlyError(error));
+      if (mounted && _url.text.trim() == requestedUrl) {
+        setState(() => _error = _friendlyError(error));
+      }
     } finally {
       if (mounted) setState(() => _loadingInfo = false);
     }
