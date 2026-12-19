@@ -24,12 +24,14 @@ void main() {
         size: 200,
         extension: 'mp4',
         addedAt: DateTime.utc(2026),
+        kind: 'Music',
       ),
     ]);
 
     final restored = await LibraryStore.create();
     expect(restored.entries.map((entry) => entry.name).toList(),
         ['new.mp4', 'old.mp3']);
+    expect(restored.entries.first.kind, 'Music');
   });
 
   test('adding an existing path updates instead of duplicating it', () async {
