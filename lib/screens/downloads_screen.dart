@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/download_item.dart';
 import '../services/download_manager.dart';
+import 'yt_dlp_screen.dart';
 
 class DownloadsPage extends StatefulWidget {
   const DownloadsPage({super.key});
@@ -93,6 +94,13 @@ class _DownloadsPageState extends State<DownloadsPage> {
       }).toList();
       return Scaffold(
         appBar: AppBar(title: const Text('Downloads'), actions: [
+          IconButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const YtDlpScreen()),
+            ),
+            icon: const Icon(Icons.graphic_eq_rounded),
+            tooltip: 'yt-dlp media tools',
+          ),
           IconButton(onPressed: _addDownload, icon: const Icon(Icons.add), tooltip: 'Add download'),
         ]),
         floatingActionButton: FloatingActionButton.extended(onPressed: _addDownload, icon: const Icon(Icons.add), label: const Text('Add URL')),
