@@ -18,7 +18,7 @@ NPlayer is an Android-first Flutter media browser and offline media organizer.
 - Download execution is currently foreground-only. Android WorkManager/background execution, notifications, robust retry scheduling and process-death transfer recovery are not implemented.
 - Library selection is user-initiated and in-memory for the current app session; persistent library indexing, playlists, artwork scanning and file metadata database remain to be implemented.
 - Audio/video playback is local-file playback. Background audio service, lock-screen controls, subtitles, multi-audio track selection, PiP and advanced hardware decoder controls remain to be implemented.
-- Browser multi-tab management, bookmarks, persistent browsing history, private mode and desktop mode remain to be implemented.
+- Persistent browsing history and bookmarks are implemented; browser multi-tab management, private mode and desktop mode remain to be implemented.
 - The current release workflow is intended to analyze, test and build split-per-ABI APKs. A successful workflow run and measured APK size must be checked before calling a release verified.
 
 ## Build locally
