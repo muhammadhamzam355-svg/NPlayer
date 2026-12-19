@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'screens/downloads_screen.dart';
+import 'screens/library_screen.dart';
 
 const _brand = Color(0xFF8B5CF6);
 const _background = Color(0xFF090A13);
@@ -68,8 +70,8 @@ class _NovaShellState extends State<NovaShell> {
   Widget build(BuildContext context) {
     final pages = <Widget>[
       const BrowserScreen(),
-      const DownloadsScreen(),
-      const LibraryScreen(),
+      const DownloadsPage(),
+      const LibraryPage(),
       SettingsScreen(isDark: widget.isDark, onThemeChanged: widget.onThemeChanged),
     ];
     return Scaffold(
