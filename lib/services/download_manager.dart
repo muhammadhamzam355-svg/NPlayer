@@ -170,10 +170,11 @@ class DownloadManager {
         clearError: true,
       );
     } catch (error) {
-      if (CancelToken.isCancel(error)) return;
+      if (error is DioException && CancelToken.isCancel(error)) return;
       final current = _items[id];
       if (current != null) {
-        _items[id] = current.copyWith(status: DownloadStatus.failed, error: error.toString());
+        final message = error is DioException ? error.message : error.toString();
+        _items[id] = current.copyWith(status: DownloadStatus.failed, error: message ?? 'Download failed');
       }
     } finally {
       _tokens.remove(id);
