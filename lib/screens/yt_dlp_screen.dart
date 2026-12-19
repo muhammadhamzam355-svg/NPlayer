@@ -251,6 +251,13 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(info.uploader ?? 'Unknown publisher'),
+                        if (info.webpageUrl != null) ...[
+                          const SizedBox(height: 6),
+                          SelectableText(
+                            info.webpageUrl!,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
                         if (info.durationSeconds != null)
                           Text('Duration: ${_duration(info.durationSeconds!)}'),
                         if (info.ext != null) Text('Source format: ${info.ext}'),
