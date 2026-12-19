@@ -26,7 +26,9 @@ class YtDlpService {
     final uri = Uri.tryParse(rawUrl.trim());
     if (uri == null ||
         !uri.hasAuthority ||
-        !{'http', 'https'}.contains(uri.scheme.toLowerCase())) {
+        !{'http', 'https'}.contains(uri.scheme.toLowerCase()) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
       throw const FormatException('Please enter a valid HTTP or HTTPS media URL.');
     }
     return uri;
