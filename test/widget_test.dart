@@ -11,7 +11,7 @@ void main() {
 
   testWidgets('renders the four primary destinations', (tester) async {
     final preferences = await SharedPreferences.getInstance();
-    await tester.pumpWidget(NovaPlayerApp(preferences: preferences));
+    await tester.pumpWidget(NovaPlayerApp(preferences: preferences, enableBrowser: false));
     expect(find.text('Browser'), findsOneWidget);
     expect(find.text('Downloads'), findsOneWidget);
     expect(find.text('Library'), findsOneWidget);
