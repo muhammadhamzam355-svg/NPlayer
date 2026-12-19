@@ -5,7 +5,7 @@ NPlayer is an Android-first Flutter media browser and offline media organizer.
 ## Current implementation
 - Four primary destinations: Browser, Downloads, Library and Settings.
 - WebView browser with HTTP/HTTPS navigation, search, back/forward, reload and loading/error states.
-- Persistent dark/light theme preference.
+- Persistent dark/light theme preference and a dedicated settings screen with saved browser/download preferences and clear-history action.
 - Persistent direct-file download queue with progress, pause, resume, cancel and removal controls.
 - Range-based resume when the origin server supports HTTP byte ranges; a server that ignores ranges is handled by restarting the transfer.
 - Download queue is stored locally and interrupted active items restore as paused.
