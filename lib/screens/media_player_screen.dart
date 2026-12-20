@@ -224,6 +224,68 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
     }
   }
 
+  Future<void> _showEqualizer() async {
+    final handler = NPlayerAudioHandler.instance;
+    try {
+      final parameters = await handler.equalizer.parameters;
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheet) => StatefulBuilder(
+          builder: (context, setSheetState) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Equalizer', style: Theme.of(context).textTheme.titleLarge),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Enable equalizer'),
+                    value: handler.equalizer.enabled,
+                    onChanged: (enabled) async {
+                      await handler.setEqualizerEnabled(enabled);
+                      setSheetState(() {});
+                    },
+                  ),
+                  for (final band in parameters.bands)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          band.centerFrequency < 250
+                              ? 'Bass · ${band.centerFrequency.round()} Hz'
+                              : '${band.centerFrequency.round()} Hz',
+                        ),
+                        Slider(
+                          min: parameters.minDecibels,
+                          max: parameters.maxDecibels,
+                          value: band.gain
+                              .clamp(parameters.minDecibels, parameters.maxDecibels)
+                              .toDouble(),
+                          onChanged: (gain) async {
+                            await band.setGain(gain);
+                            setSheetState(() {});
+                          },
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Equalizer is unavailable: $error')),
+        );
+      }
+    }
+  }
+
   SubtitleCue? _subtitleAt(Duration position) =>
       SubtitleParser.at(_subtitles, position);
 
@@ -338,6 +400,11 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
                     icon: const Icon(Icons.repeat_one),
                   );
                 },
+              ),
+              IconButton(
+                tooltip: 'Equalizer and bass',
+                onPressed: _showEqualizer,
+                icon: const Icon(Icons.equalizer),
               ),
               PopupMenuButton<double>(
                 tooltip: 'Playback speed',
