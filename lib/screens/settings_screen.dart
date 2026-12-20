@@ -152,7 +152,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ListTile(
             leading: Icon(Icons.info_outline),
             title: Text('NovaPlayer'),
-            subtitle: Text('Version 0.3.0 • Android development build'),
+            subtitle: Text('Version 0.4.0 • Android development build'),
           ),
         ]),
       ],
