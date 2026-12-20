@@ -371,7 +371,7 @@ class _LibraryPageState extends State<LibraryPage> {
               actions: [
                 IconButton(onPressed: _managePlaylists, tooltip: 'Music playlists', icon: const Icon(Icons.queue_music)),
                 IconButton(onPressed: _scanDevice, tooltip: 'Scan device media', icon: const Icon(Icons.perm_media_outlined)),
-                IconButton(onPressed: _scanFolder, tooltip: 'Scan selected folder', icon: const Icon(Icons.folder_search)),
+                IconButton(onPressed: _scanFolder, tooltip: 'Scan selected folder', icon: const Icon(Icons.folder_open)),
                 IconButton(
                   onPressed: _import,
                   tooltip: 'Import media',
