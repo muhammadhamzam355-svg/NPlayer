@@ -161,6 +161,29 @@ class DownloadManager {
           ? null
           : RegExp(r'^bytes ([0-9]+)-([0-9]+)/([0-9]+|[*])$', caseSensitive: false)
               .firstMatch(contentRange.trim());
+      if (isPartial) {
+        final rangeStart = int.tryParse(rangeMatch?.group(1) ?? '');
+        final rangeEnd = int.tryParse(rangeMatch?.group(2) ?? '');
+        if (rangeMatch == null ||
+            rangeStart != offset ||
+            rangeEnd == null ||
+            rangeEnd < rangeStart) {
+          throw const HttpException('The server returned an invalid byte-range response.');
+        }
+      }
+      if (offset > 0 && !isPartial) {
+        // Server ignored Range. Restart cleanly instead of corrupting the file.
+        await file.writeAsBytes([], flush: true);
+        transferOffset = 0;
+        _items[id] = _items[id]!.copyWith(receivedBytes: 0, totalBytes: 0);
+      }
+      final append = offset > 0 && isPartial;
+      final contentLength = int.tryParse(response.headers.value(Headers.contentLengthHeader) ?? '');
+      final rangeTotal = rangeMatch?.group(3) == '*'
+          ? null
+          : int.tryParse(rangeMatch?.group(3) ?? '');
+      final responseTotal = rangeTotal ??
+          (contentLength == null ? null : contentLength + transferOffset);
       final initial = _items[id]!;
       _items[id] = initial.copyWith(receivedBytes: transferOffset, totalBytes: responseTotal ?? initial.totalBytes);
       var received = transferOffset;
