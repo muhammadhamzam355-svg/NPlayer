@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../services/nplayer_audio_handler.dart';
+
 class PlaylistPlayerScreen extends StatefulWidget {
   const PlaylistPlayerScreen({
     super.key,
@@ -19,7 +21,7 @@ class PlaylistPlayerScreen extends StatefulWidget {
 }
 
 class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
-  late final AudioPlayer _player = AudioPlayer();
+  late final AudioPlayer _player = NPlayerAudioHandler.instance.player;
   Object? _error;
   bool _ready = false;
 
@@ -35,14 +37,9 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
       if (files.isEmpty) {
         throw StateError('No available audio files were found in this playlist.');
       }
-      await _player.setAudioSource(
-        ConcatenatingAudioSource(
-          children: files.map((path) => AudioSource.file(path)).toList(),
-        ),
-      );
+      await NPlayerAudioHandler.instance.playPlaylist(files, widget.title);
       if (!mounted) return;
       setState(() => _ready = true);
-      unawaited(_player.play());
     } catch (error) {
       if (mounted) setState(() => _error = error);
     }
@@ -50,7 +47,6 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
 
   @override
   void dispose() {
-    _player.dispose();
     super.dispose();
   }
 
