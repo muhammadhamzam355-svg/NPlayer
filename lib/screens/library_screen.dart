@@ -89,7 +89,7 @@ class _LibraryPageState extends State<LibraryPage> {
             ? 'No supported media found in that folder.'
             : 'Scanned ${entries.length} media files${truncated ? ' (first 5,000)' : ''}.',
       );
-      await _refresh();
+      if (mounted) setState(() => _entries = store.entries);
     } catch (error) {
       if (mounted) _message('Folder scan failed: $error');
     }
