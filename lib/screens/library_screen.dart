@@ -231,6 +231,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                             builder: (_) => MediaPlayerScreen(
                                               path: file.path,
                                               title: file.name,
+                                              forceAudio: category == 'Music',
                                             ),
                                           ),
                                         )
