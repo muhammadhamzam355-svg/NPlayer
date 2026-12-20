@@ -113,10 +113,11 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
 
   void _updateCurrentMediaItem(int? index) {
     if (index == null) return;
-    final items = queue.value ?? const <MediaItem>[];
+    final items = queue.value;
+    final sequence = player.sequence;
     if (index >= 0 && index < items.length) {
-      final duration = index < player.sequence.length
-          ? player.sequence[index].duration
+      final duration = sequence != null && index < sequence.length
+          ? sequence[index].duration
           : null;
       mediaItem.add(items[index].copyWith(duration: duration));
     }
