@@ -38,7 +38,14 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
   Future<void> _initialize() async {
     final extension = widget.path.split('.').last.toLowerCase();
     try {
-      if (forceAudio || _audioExtensions.contains(extension)) {
+      if (widget.forceAudio || _audioExtensions.contains(extension)) {
+        final player = AudioPlayer();
+        _audio = player;
+        await player.setFilePath(widget.path);
+        if (!mounted) return;
+        setState(() {});
+        unawaited(player.play());
+      } else if (_videoExtensions.contains(extension)) {
         _isVideo = true;
         final controller = VideoPlayerController.file(File(widget.path));
         _video = controller;
@@ -47,13 +54,6 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
         if (!mounted) return;
         setState(() {});
         await controller.play();
-      } else if (_videoExtensions.contains(extension)) {
-        final player = AudioPlayer();
-        _audio = player;
-        await player.setFilePath(widget.path);
-        if (!mounted) return;
-        setState(() {});
-        unawaited(player.play());
       } else {
         throw UnsupportedError('This file type is not supported by the built-in player.');
       }
