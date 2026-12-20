@@ -238,10 +238,10 @@ class _BrowserScreenState extends State<BrowserScreen> {
   Future<void> _detectAndDownloadVideo() async {
     try {
       final raw = await _web.runJavaScriptReturningResult(r'''JSON.stringify((() => {
-        const allowed = /\\.(mp4|m4v|mov|webm|ogv)(?:$|[?#])/i;
+        const allowed = /\.(mp4|m4v|mov|webm|ogv)(?:$|[?#])/i;
         const found = new Map();
         const add = (url, label) => {
-          if (!url || !/^https?:\\/\\//i.test(url) || !allowed.test(url)) return;
+          if (!url || !/^https?:\/\//i.test(url) || !allowed.test(url)) return;
           found.set(url, {url, label: label || document.title || 'Video'});
         };
         document.querySelectorAll('video').forEach((video, index) => {
