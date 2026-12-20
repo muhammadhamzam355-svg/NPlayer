@@ -193,21 +193,21 @@ class _BrowserScreenState extends State<BrowserScreen> {
     ..setBackgroundColor(_background)
     ..setNavigationDelegate(NavigationDelegate(
       onProgress:(v){if(mounted&&_tabs.contains(tab))setState(()=>tab.progress=v);},
-      onPageStarted:(url){if(mounted&&_tabs.contains(tab))setState(()=>{tab.url=url,tab.address.text=url,tab.loading=true,tab.error=null});},
+      onPageStarted:(url){if(mounted&&_tabs.contains(tab))setState(() { tab.url=url; tab.address.text=url; tab.loading=true; tab.error=null; });},
       onPageFinished:(url) async {
         if(!mounted||!_tabs.contains(tab))return;
         tab.url=url;tab.address.text=url;tab.loading=false;tab.progress=100;
         if(!tab.private&&_store!=null){await _store!.addVisit(url);if(mounted)setState(()=>_history=_store!.history);}
-        if(mounted)setState(()=>{});
+        if(mounted)setState(() {});
       },
-      onWebResourceError:(e){if(mounted&&_tabs.contains(tab)&&(e.isForMainFrame??false))setState(()=>{tab.error=e.description,tab.loading=false});},
+      onWebResourceError:(e){if(mounted&&_tabs.contains(tab)&&(e.isForMainFrame??false))setState(() { tab.error=e.description; tab.loading=false; });},
     ));
 
   void _newTab({bool private=false,String? url}) {
     final tab=_BrowserTab(private:private);
     tab.controller=_makeController(tab);
     _tabs.add(tab);_active=_tabs.length-1;
-    if(mounted)setState(()=>{});
+    if(mounted)setState(() {});
     if(url!=null)_navigate(url);
   }
 
@@ -216,7 +216,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     final wasPrivate=_tabs[index].private;
     _tabs.removeAt(index).dispose();
     if(_tabs.isEmpty){_newTab();}
-    else { _active=_active>=_tabs.length?_tabs.length-1:(_active>index?_active-1:_active);if(mounted)setState(()=>{}); }
+    else { _active=_active>=_tabs.length?_tabs.length-1:(_active>index?_active-1:_active);if(mounted)setState(() {}); }
     if(wasPrivate&&!_tabs.any((t)=>t.private)){
       await _cookies.clearCookies();
       await _tab.controller.clearCache();
@@ -254,7 +254,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
       }
     }
     if(!{'http','https'}.contains(uri.scheme)||!uri.hasAuthority){_message('Only HTTP and HTTPS addresses are supported.');return;}
-    FocusScope.of(context).unfocus();setState(()=>{_tab.url=uri.toString(),_tab.loading=true,_tab.error=null});
+    FocusScope.of(context).unfocus();setState(() { _tab.url=uri.toString(); _tab.loading=true; _tab.error=null; });
     await _web.loadRequest(uri);
   }
 
@@ -293,7 +293,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   Future<void> _back() async {
     if(await _web.canGoBack()){await _web.goBack();}
-    else{setState(()=>{_tab.url='',_tab.address.clear()});}
+    else{setState(() { _tab.url=''; _tab.address.clear(); });}
   }
 
   Future<void> _showHistory() async {
