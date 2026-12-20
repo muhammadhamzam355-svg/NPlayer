@@ -319,7 +319,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                       );
                                     }
                                   },
-                                  itemBuilder: (_) => const [
+                                  itemBuilder: (_) => [
                                     PopupMenuItem(
                                       value: 'info',
                                       child: Text('File information'),
