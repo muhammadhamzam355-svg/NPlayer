@@ -26,3 +26,6 @@
 - Improved local audio controls with 10-second seek, shuffle and repeat-one; audio-only WebM outputs now route to the audio player.
 - Updated app version text and guarded player initialization against disposal during asynchronous setup.
 - Kept the yt-dlp wrapper's current audio-only and non-resumable limitations explicit.
+
+- Added browser-page detection for direct MP4/M4V/MOV/WebM/OGV media elements and ordinary direct video links, with strict URL filtering and authorization confirmation.
+- Added policy tests rejecting manifests, blob/data URLs and credential-bearing URLs.
