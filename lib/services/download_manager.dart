@@ -263,8 +263,12 @@ class DownloadManager {
     if (item == null || item.status == DownloadStatus.completed) return;
     final existing = _transfers[id];
     if (existing != null && existing.statusNotifier.value == TaskStatus.paused) {
-      await existing.resume();
-      _syncTransfer(existing);
+      final resumed = await existing.resume();
+      if (resumed) {
+        _syncTransfer(existing);
+        return;
+      }
+      await _startTransfer(item);
       return;
     }
     await _startTransfer(item);
@@ -273,13 +277,23 @@ class DownloadManager {
   Future<void> pause(String id) async {
     final transfer = _transfers[id];
     if (transfer == null) return;
-    await transfer.pause();
-    _syncTransfer(transfer);
+    final paused = await transfer.pause();
+    if (paused) {
+      _syncTransfer(transfer);
+    } else {
+      _syncTransfer(transfer);
+    }
   }
 
   Future<void> cancel(String id, {bool deletePartialFile = false}) async {
     final transfer = _transfers[id];
-    if (transfer != null) await transfer.cancel();
+    if (transfer != null) {
+      final cancelled = await transfer.cancel();
+      if (!cancelled) {
+        _syncTransfer(transfer);
+        return;
+      }
+    }
     final item = _items[id];
     if (item == null) return;
     if (deletePartialFile) {
@@ -296,7 +310,8 @@ class DownloadManager {
   Future<void> remove(String id, {bool deleteFile = false}) async {
     final transfer = _transfers[id];
     if (transfer != null && !transfer.statusNotifier.value.isFinalState) {
-      await transfer.cancel();
+      final cancelled = await transfer.cancel();
+      if (!cancelled) return;
     }
     final item = _items[id];
     if (item == null) return;
