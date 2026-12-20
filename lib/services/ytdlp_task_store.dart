@@ -13,7 +13,7 @@ class YtDlpTaskStore {
 
   List<YtDlpTask> get tasks => List.unmodifiable(_tasks);
 
-  static Future<YtDlpTaskStore> create() async {
+  static Future<YtDlpTaskStore> create({bool recoverInterrupted = false}) async {
     final preferences = await SharedPreferences.getInstance();
     final raw = preferences.getString(_key);
     final tasks = <YtDlpTask>[];
@@ -25,7 +25,7 @@ class YtDlpTaskStore {
           if (value is Map<String, dynamic>) {
             var task = YtDlpTask.fromJson(value);
             // The wrapper does not expose durable task restoration/resume.
-            if (task.status == 'downloading') {
+            if (recoverInterrupted && task.status == 'downloading') {
               recoveredInterruptedTask = true;
               task = task.copyWith(
                 status: 'interrupted',
@@ -42,6 +42,10 @@ class YtDlpTaskStore {
     final store = YtDlpTaskStore._(preferences, tasks);
     if (recoveredInterruptedTask) await store._persist();
     return store;
+  }
+
+  static Future<void> recoverInterruptedTasks() async {
+    await create(recoverInterrupted: true);
   }
 
   static Future<List<YtDlpTask>> loadTasks() async {
