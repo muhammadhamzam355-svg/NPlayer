@@ -27,6 +27,17 @@ void main() {
     expect(restored.createdAt, sample.createdAt);
   });
 
+  test('uses persisted native transfer fraction when file size is unknown', () {
+    final nativeProgress = sample.copyWith(
+      receivedBytes: 0,
+      totalBytes: 0,
+      progressFraction: 0.63,
+    );
+    expect(nativeProgress.progress, 0.63);
+    final restored = DownloadItem.fromJson(nativeProgress.toJson());
+    expect(restored.progress, 0.63);
+  });
+
   test('unknown persisted status safely restores as failed', () {
     final json = sample.toJson()..['status'] = 'not-a-status';
     final restored = DownloadItem.fromJson(Map<String, dynamic>.from(json));
