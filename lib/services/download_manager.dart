@@ -289,7 +289,7 @@ class DownloadManager {
       if (stat.type != FileSystemEntityType.file || stat.size <= 0) return;
       final name = file.uri.pathSegments.isEmpty
           ? 'download'
-          : Uri.decodeComponent(file.uri.pathSegments.last);
+          : file.uri.pathSegments.last;
       final extension = name.contains('.')
           ? name.split('.').last.toLowerCase()
           : '';
@@ -321,6 +321,21 @@ class DownloadManager {
       // A library indexing failure must not turn a successful file transfer
       // into a failed download. The file remains available in Downloads.
     }
+  }
+
+  Future<void> clearCompleted({bool deleteFiles = false}) async {
+    final completed = _items.values
+        .where((item) => item.status == DownloadStatus.completed)
+        .toList();
+    for (final item in completed) {
+      if (deleteFiles) {
+        final file = File(item.filePath);
+        if (await file.exists()) await file.delete();
+      }
+      _items.remove(item.id);
+    }
+    await _persist();
+    _emit();
   }
 
   Future<void> _persist() async {
