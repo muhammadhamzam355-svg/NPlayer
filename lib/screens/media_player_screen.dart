@@ -54,6 +54,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
         if (!mounted) return;
         setState(() {});
       } else if (_videoExtensions.contains(extension)) {
+        await NPlayerAudioHandler.instance.pause();
         _isVideo = true;
         final controller = VideoPlayerController.file(
           File(widget.path),
