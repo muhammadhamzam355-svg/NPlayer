@@ -53,7 +53,7 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
     final item = MediaItem(id: path, title: title, album: 'NPlayer');
     queue.add([item]);
     mediaItem.add(item);
-    await player.setAudioSource(AudioSource.file(path));
+    await player.setAudioSource(_audioSource(path));
     _updateCurrentMediaItem(player.currentIndex);
     await player.play();
   }
@@ -73,12 +73,16 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
     mediaItem.add(items.first);
     await player.setAudioSource(
       ConcatenatingAudioSource(
-        children: paths.map((path) => AudioSource.file(path)).toList(),
+        children: paths.map(_audioSource).toList(),
       ),
     );
     _updateCurrentMediaItem(player.currentIndex);
     await player.play();
   }
+
+  AudioSource _audioSource(String path) => path.startsWith('content://')
+      ? AudioSource.uri(Uri.parse(path))
+      : AudioSource.file(path);
 
   void _updateCurrentMediaItem(int? index) {
     if (index == null) return;
