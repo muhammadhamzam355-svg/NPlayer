@@ -159,7 +159,281 @@ class DownloadManager {
       final contentRange = response.headers.value('content-range');
       final rangeMatch = contentRange == null
           ? null
-          : RegExp(r'^bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)
+          : RegExp(r'^bytes ([0-9]+)-([0-9]+)/([0-9]+|[*])      final initial = _items[id]!;
+      _items[id] = initial.copyWith(receivedBytes: transferOffset, totalBytes: responseTotal ?? initial.totalBytes);
+      var received = transferOffset;
+      var lastPersisted = transferOffset;
+      final sink = file.openWrite(mode: append ? FileMode.append : FileMode.write);
+      try {
+        await for (final chunk in body.stream) {
+          if (token.isCancelled) break;
+          sink.add(chunk);
+          received += chunk.length;
+          final current = _items[id];
+          if (current != null) {
+            _items[id] = current.copyWith(receivedBytes: received);
+            _emit();
+          }
+          if (received - lastPersisted >= 1024 * 1024) {
+            await _persist();
+            lastPersisted = received;
+          }
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+      if (token.isCancelled) return;
+
+      final finalLength = await file.length();
+      final current = _items[id]!;
+      final expected = current.totalBytes;
+      if (expected > 0 && finalLength < expected) {
+        throw HttpException('The server ended the transfer before the full file arrived.');
+      }
+      _items[id] = current.copyWith(
+        status: DownloadStatus.completed,
+        receivedBytes: finalLength,
+        totalBytes: expected > 0 ? expected : finalLength,
+        clearError: true,
+      );
+    } catch (error) {
+      if (error is DioException && CancelToken.isCancel(error)) return;
+      final current = _items[id];
+      if (current != null) {
+        final message = error is DioException ? error.message : error.toString();
+        _items[id] = current.copyWith(status: DownloadStatus.failed, error: message ?? 'Download failed');
+      }
+    } finally {
+      _tokens.remove(id);
+      try {
+        await _persist();
+        _emit();
+      } finally {
+        _transferFinished.remove(id);
+        if (!transferFinished.isCompleted) transferFinished.complete();
+      }
+      if (!_queuePumpRunning) unawaited(_pumpQueue());
+    }
+  }
+
+  Future<void> pause(String id) async {
+    final item = _items[id];
+    if (item == null || item.status != DownloadStatus.downloading) return;
+    _items[id] = item.copyWith(status: DownloadStatus.paused);
+    _tokens[id]?.cancel('Paused by user');
+    await _persist();
+    _emit();
+  }
+
+  Future<void> cancel(String id, {bool deletePartialFile = false}) async {
+    _tokens[id]?.cancel('Cancelled by user');
+    final item = _items[id];
+    if (item == null) return;
+    if (deletePartialFile) {
+      final file = File(item.filePath);
+      if (await file.exists()) await file.delete();
+      _items.remove(id);
+    } else {
+      _items[id] = item.copyWith(status: DownloadStatus.cancelled);
+    }
+    await _persist();
+    _emit();
+  }
+
+  Future<void> remove(String id, {bool deleteFile = false}) async {
+    final item = _items[id];
+    if (item == null) return;
+    _tokens[id]?.cancel('Removed from queue');
+    if (deleteFile) {
+      final file = File(item.filePath);
+      if (await file.exists()) await file.delete();
+    }
+    _items.remove(id);
+    await _persist();
+    _emit();
+  }
+
+  Future<void> _persist() async {
+    await _preferences.setString(
+      _storageKey,
+      jsonEncode(_items.values.map((item) => item.toJson()).toList()),
+    );
+  }
+
+  void _emit() {
+    if (!_changes.isClosed) _changes.add(items);
+  }
+
+  String _nameFromUri(Uri uri) {
+    final segment = uri.pathSegments.isEmpty ? '' : uri.pathSegments.last;
+    return segment.isEmpty ? 'download.bin' : segment;
+  }
+
+  String _safeFileName(String value) {
+    final cleaned = value.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_').trim();
+    return cleaned.isEmpty ? 'download.bin' : cleaned.substring(0, cleaned.length > 120 ? 120 : cleaned.length);
+  }
+
+  Future<void> dispose() async {
+    for (final token in _tokens.values) {
+      token.cancel('Download manager disposed');
+    }
+    await _changes.close();
+    _dio.close(force: true);
+  }
+}
+, caseSensitive: false)
+              .firstMatch(contentRange.trim());
+      if (isPartial) {
+        final rangeStart = int.tryParse(rangeMatch?.group(1) ?? '');
+        final rangeEnd = int.tryParse(rangeMatch?.group(2) ?? '');
+        if (rangeMatch == null ||
+            rangeStart != offset ||
+            rangeEnd == null ||
+            rangeEnd < rangeStart) {
+          throw const HttpException('The server returned an invalid byte-range response.');
+        }
+      }
+      if (offset > 0 && !isPartial) {
+        // Server ignored Range. Restart cleanly instead of corrupting the file.
+        await file.writeAsBytes([], flush: true);
+        transferOffset = 0;
+        _items[id] = _items[id]!.copyWith(receivedBytes: 0, totalBytes: 0);
+      }
+      final append = offset > 0 && isPartial;
+      final contentLength = int.tryParse(response.headers.value(Headers.contentLengthHeader) ?? '');
+      final rangeTotal = rangeMatch?.group(3) == '*'
+          ? null
+          : int.tryParse(rangeMatch?.group(3) ?? '');
+      final responseTotal = rangeTotal ??
+          (contentLength == null ? null : contentLength + transferOffset);
+      final initial = _items[id]!;
+      _items[id] = initial.copyWith(receivedBytes: transferOffset, totalBytes: responseTotal ?? initial.totalBytes);
+      var received = transferOffset;
+      var lastPersisted = transferOffset;
+      final sink = file.openWrite(mode: append ? FileMode.append : FileMode.write);
+      try {
+        await for (final chunk in body.stream) {
+          if (token.isCancelled) break;
+          sink.add(chunk);
+          received += chunk.length;
+          final current = _items[id];
+          if (current != null) {
+            _items[id] = current.copyWith(receivedBytes: received);
+            _emit();
+          }
+          if (received - lastPersisted >= 1024 * 1024) {
+            await _persist();
+            lastPersisted = received;
+          }
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+      if (token.isCancelled) return;
+
+      final finalLength = await file.length();
+      final current = _items[id]!;
+      final expected = current.totalBytes;
+      if (expected > 0 && finalLength < expected) {
+        throw HttpException('The server ended the transfer before the full file arrived.');
+      }
+      _items[id] = current.copyWith(
+        status: DownloadStatus.completed,
+        receivedBytes: finalLength,
+        totalBytes: expected > 0 ? expected : finalLength,
+        clearError: true,
+      );
+    } catch (error) {
+      if (error is DioException && CancelToken.isCancel(error)) return;
+      final current = _items[id];
+      if (current != null) {
+        final message = error is DioException ? error.message : error.toString();
+        _items[id] = current.copyWith(status: DownloadStatus.failed, error: message ?? 'Download failed');
+      }
+    } finally {
+      _tokens.remove(id);
+      try {
+        await _persist();
+        _emit();
+      } finally {
+        _transferFinished.remove(id);
+        if (!transferFinished.isCompleted) transferFinished.complete();
+      }
+      if (!_queuePumpRunning) unawaited(_pumpQueue());
+    }
+  }
+
+  Future<void> pause(String id) async {
+    final item = _items[id];
+    if (item == null || item.status != DownloadStatus.downloading) return;
+    _items[id] = item.copyWith(status: DownloadStatus.paused);
+    _tokens[id]?.cancel('Paused by user');
+    await _persist();
+    _emit();
+  }
+
+  Future<void> cancel(String id, {bool deletePartialFile = false}) async {
+    _tokens[id]?.cancel('Cancelled by user');
+    final item = _items[id];
+    if (item == null) return;
+    if (deletePartialFile) {
+      final file = File(item.filePath);
+      if (await file.exists()) await file.delete();
+      _items.remove(id);
+    } else {
+      _items[id] = item.copyWith(status: DownloadStatus.cancelled);
+    }
+    await _persist();
+    _emit();
+  }
+
+  Future<void> remove(String id, {bool deleteFile = false}) async {
+    final item = _items[id];
+    if (item == null) return;
+    _tokens[id]?.cancel('Removed from queue');
+    if (deleteFile) {
+      final file = File(item.filePath);
+      if (await file.exists()) await file.delete();
+    }
+    _items.remove(id);
+    await _persist();
+    _emit();
+  }
+
+  Future<void> _persist() async {
+    await _preferences.setString(
+      _storageKey,
+      jsonEncode(_items.values.map((item) => item.toJson()).toList()),
+    );
+  }
+
+  void _emit() {
+    if (!_changes.isClosed) _changes.add(items);
+  }
+
+  String _nameFromUri(Uri uri) {
+    final segment = uri.pathSegments.isEmpty ? '' : uri.pathSegments.last;
+    return segment.isEmpty ? 'download.bin' : segment;
+  }
+
+  String _safeFileName(String value) {
+    final cleaned = value.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_').trim();
+    return cleaned.isEmpty ? 'download.bin' : cleaned.substring(0, cleaned.length > 120 ? 120 : cleaned.length);
+  }
+
+  Future<void> dispose() async {
+    for (final token in _tokens.values) {
+      token.cancel('Download manager disposed');
+    }
+    await _changes.close();
+    _dio.close(force: true);
+  }
+}
+, caseSensitive: false)
+              .firstMatch(contentRange.trim());
       final initial = _items[id]!;
       _items[id] = initial.copyWith(receivedBytes: transferOffset, totalBytes: responseTotal ?? initial.totalBytes);
       var received = transferOffset;
