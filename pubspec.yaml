@@ -17,8 +17,8 @@ dependencies:
   video_player: ^2.9.2
   file_picker: ^8.1.7
   ytdlp_flutter: ^0.1.0
-  background_downloader: ^9.8.1
-  audio_service: ^0.18.19
+  background_downloader: 9.8.1
+  audio_service: 0.18.19
 
 dev_dependencies:
   flutter_test:
