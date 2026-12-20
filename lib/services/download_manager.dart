@@ -7,7 +7,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/download_item.dart';
+import '../models/library_entry.dart';
 import 'direct_download_policy.dart';
+import 'library_store.dart';
 
 /// Persistent foreground download queue for direct files from sources the user
 /// is authorized to save. This deliberately does not inspect protected players,
@@ -223,6 +225,7 @@ class DownloadManager {
         totalBytes: expected > 0 ? expected : finalLength,
         clearError: true,
       );
+      await _registerCompletedFile(file);
     } catch (error) {
       if (error is DioException && CancelToken.isCancel(error)) return;
       final current = _items[id];
@@ -278,6 +281,46 @@ class DownloadManager {
     _items.remove(id);
     await _persist();
     _emit();
+  }
+
+  Future<void> _registerCompletedFile(File file) async {
+    try {
+      final stat = await file.stat();
+      if (stat.type != FileSystemEntityType.file || stat.size <= 0) return;
+      final name = file.uri.pathSegments.isEmpty
+          ? 'download'
+          : Uri.decodeComponent(file.uri.pathSegments.last);
+      final extension = name.contains('.')
+          ? name.split('.').last.toLowerCase()
+          : '';
+      const videos = {'mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp', 'ogv'};
+      const music = {'mp3', 'm4a', 'aac', 'wav', 'ogg', 'flac', 'opus'};
+      const images = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic'};
+      const documents = {'pdf', 'txt', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'epub'};
+      final kind = videos.contains(extension)
+          ? 'Videos'
+          : music.contains(extension)
+              ? 'Music'
+              : images.contains(extension)
+                  ? 'Images'
+                  : documents.contains(extension)
+                      ? 'Documents'
+                      : 'Other';
+      final store = await LibraryStore.create();
+      await store.addAll([
+        LibraryEntry(
+          path: file.path,
+          name: name,
+          size: stat.size,
+          extension: extension,
+          addedAt: DateTime.now(),
+          kind: kind,
+        ),
+      ]);
+    } catch (_) {
+      // A library indexing failure must not turn a successful file transfer
+      // into a failed download. The file remains available in Downloads.
+    }
   }
 
   Future<void> _persist() async {
