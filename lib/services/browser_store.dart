@@ -32,4 +32,6 @@ class BrowserStore {
   }
 
   Future<void> clearHistory() => _preferences.remove(_historyKey);
+
+  Future<void> clearBookmarks() => _preferences.remove(_bookmarksKey);
 }
