@@ -22,5 +22,7 @@
 ## 0.4.0+4 follow-up
 - Added persistent yt-dlp task history in the Downloads screen.
 - Added recovery labeling for unfinished yt-dlp tasks after app restart.
-- Added serialization tests for yt-dlp task records.
+- Added serialization and persistence/recovery tests for yt-dlp task records.
+- Improved local audio controls with 10-second seek, shuffle and repeat-one; audio-only WebM outputs now route to the audio player.
+- Updated app version text and guarded player initialization against disposal during asynchronous setup.
 - Kept the yt-dlp wrapper's current audio-only and non-resumable limitations explicit.
