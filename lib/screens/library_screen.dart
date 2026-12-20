@@ -201,19 +201,74 @@ class _LibraryPageState extends State<LibraryPage> {
                         title: Text(entry.key),
                         subtitle: Text(entry.value.length.toString() + ' track(s)'),
                         onTap: () => _playPlaylist(entry.key, entry.value),
-                        trailing: IconButton(
-                          tooltip: 'Delete playlist',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () async {
-                            await playlists.delete(entry.key);
-                            if (sheet.mounted) Navigator.pop(sheet);
-                            if (mounted) await _managePlaylists();
+                        trailing: PopupMenuButton<String>(
+                          tooltip: 'Playlist options',
+                          onSelected: (action) async {
+                            if (action == 'tracks') {
+                              await _managePlaylistTracks(entry.key);
+                            } else if (action == 'delete') {
+                              await playlists.delete(entry.key);
+                              if (sheet.mounted) Navigator.pop(sheet);
+                              if (mounted) await _managePlaylists();
+                            }
                           },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'tracks', child: Text('Manage tracks')),
+                            PopupMenuItem(value: 'delete', child: Text('Delete playlist')),
+                          ],
                         ),
                       ),
                   ]),
           ),
         ])),
+      ),
+    );
+  }
+
+  Future<void> _managePlaylistTracks(String name) async {
+    final playlists = await _playlistFuture;
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final tracks = playlists.playlists[name] ?? const <String>[];
+          return SafeArea(
+            child: SizedBox(
+              height: 420,
+              child: Column(
+                children: [
+                  ListTile(title: Text(name), subtitle: const Text('Manage playlist tracks')),
+                  Expanded(
+                    child: tracks.isEmpty
+                        ? const Center(child: Text('This playlist is empty.'))
+                        : ListView(
+                            children: [
+                              for (final path in tracks)
+                                ListTile(
+                                  leading: const Icon(Icons.music_note),
+                                  title: Text(
+                                    path.split(Platform.pathSeparator).last,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: IconButton(
+                                    tooltip: 'Remove track',
+                                    icon: const Icon(Icons.remove_circle_outline),
+                                    onPressed: () async {
+                                      await playlists.remove(name, path);
+                                      setSheetState(() {});
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
