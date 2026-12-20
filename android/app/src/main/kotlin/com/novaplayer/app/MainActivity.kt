@@ -1,6 +1,6 @@
 package com.novaplayer.app
 
-import android.content.Context;
+import android.content.Context
 import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.ContentUris
@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.util.Rational
+import android.webkit.MimeTypeMap
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.ryanheise.audioservice.AudioServiceActivity
