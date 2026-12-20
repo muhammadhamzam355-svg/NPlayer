@@ -2,39 +2,40 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
+import 'package:background_downloader/background_downloader.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/download_item.dart';
 import '../models/library_entry.dart';
+import 'background_download_runtime.dart';
 import 'direct_download_policy.dart';
 import 'library_store.dart';
 
-/// Persistent foreground download queue for direct files from sources the user
-/// is authorized to save. This deliberately does not inspect protected players,
-/// bypass DRM, or extract media from restricted streaming services.
+/// Persistent Android-native background download queue.
 class DownloadManager {
-  DownloadManager._(this._preferences, this._dio);
+  DownloadManager._(this._preferences);
 
   static const _storageKey = 'download_queue_v1';
   final SharedPreferences _preferences;
-  final Dio _dio;
-  final Map<String, CancelToken> _tokens = {};
-  final Map<String, Completer<void>> _transferFinished = {};
+  final Map<String, Transfer> _transfers = {};
+  final Map<String, void Function()> _progressListeners = {};
+  final Map<String, void Function()> _statusListeners = {};
   final Map<String, DownloadItem> _items = {};
   final _changes = StreamController<List<DownloadItem>>.broadcast();
-  bool _queuePumpRunning = false;
 
   Stream<List<DownloadItem>> get changes => _changes.stream;
-  List<DownloadItem> get items => List.unmodifiable(_items.values.toList()
-    ..sort((a, b) => b.createdAt.compareTo(a.createdAt)));
+  List<DownloadItem> get items => List.unmodifiable(
+        _items.values.toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+      );
 
-  static Future<DownloadManager> create({Dio? dio}) async {
-    final prefs = await SharedPreferences.getInstance();
-    final manager = DownloadManager._(prefs, dio ?? Dio());
+  static Future<DownloadManager> create() async {
+    await BackgroundDownloadRuntime.initialize();
+    final preferences = await SharedPreferences.getInstance();
+    final manager = DownloadManager._(preferences);
     manager._restore();
-    unawaited(manager._pumpQueue());
+    unawaited(manager._reconnectNativeTasks());
     return manager;
   }
 
@@ -45,16 +46,35 @@ class DownloadManager {
       final decoded = jsonDecode(raw) as List<dynamic>;
       for (final value in decoded) {
         final item = DownloadItem.fromJson(value as Map<String, dynamic>);
-        // A process death interrupts active requests. Keep their partial bytes
-        // and expose them as paused so the user can explicitly resume.
-        _items[item.id] = item.status == DownloadStatus.downloading
-            ? item.copyWith(status: DownloadStatus.paused)
-            : item;
+        _items[item.id] = item;
       }
-      unawaited(_persist());
     } catch (_) {
-      // Corrupt queue metadata must not prevent the application from starting.
       _preferences.remove(_storageKey);
+    }
+  }
+
+  Future<void> _reconnectNativeTasks() async {
+    for (final item in items) {
+      if (item.status == DownloadStatus.completed ||
+          item.status == DownloadStatus.failed ||
+          item.status == DownloadStatus.cancelled) {
+        continue;
+      }
+      try {
+        final transfer = await FileDownloader().transfers.getOrStart(_taskFor(item));
+        _attach(transfer);
+        _syncTransfer(transfer);
+      } catch (error) {
+        final current = _items[item.id];
+        if (current != null && current.status != DownloadStatus.paused) {
+          _items[item.id] = current.copyWith(
+            status: DownloadStatus.failed,
+            error: 'Could not restore background transfer: $error',
+          );
+          await _persist();
+          _emit();
+        }
+      }
     }
   }
 
@@ -67,196 +87,199 @@ class DownloadManager {
       throw ArgumentError('The source has not authorized downloading this file.');
     }
     if (!DirectDownloadPolicy.isAllowedUrl(url)) {
-      throw ArgumentError('Only valid HTTP and HTTPS URLs without embedded credentials are supported.');
+      throw ArgumentError(
+        'Only valid HTTP and HTTPS URLs without embedded credentials are supported.',
+      );
     }
+
+    // Notification permission is optional; denying it must not block downloads.
+    try {
+      await BackgroundDownloadRuntime.requestNotificationPermission();
+    } catch (_) {
+      // Continue without notifications if the platform permission is unavailable.
+    }
+
     final uri = Uri.parse(url.trim());
     final directory = await getApplicationDocumentsDirectory();
+    final downloadDirectory = Directory(
+      '${directory.path}${Platform.pathSeparator}NPlayer',
+    );
+    await downloadDirectory.create(recursive: true);
+
     final safeName = _safeFileName(fileName ?? _nameFromUri(uri));
-    final uniqueName = '${DateTime.now().microsecondsSinceEpoch}_$safeName';
+    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    final uniqueName = '${id}_$safeName';
     final item = DownloadItem(
-      id: DateTime.now().microsecondsSinceEpoch.toString(),
+      id: id,
       url: uri.toString(),
       fileName: safeName,
-      filePath: '${directory.path}/$uniqueName',
+      filePath: '${downloadDirectory.path}${Platform.pathSeparator}$uniqueName',
       status: DownloadStatus.queued,
       receivedBytes: 0,
       totalBytes: 0,
+      progressFraction: 0,
       createdAt: DateTime.now(),
     );
     _items[item.id] = item;
     await _persist();
     _emit();
-    unawaited(_pumpQueue());
-    return item;
+    await _startTransfer(item);
+    return _items[item.id] ?? item;
   }
 
-  /// Runs queued tasks one at a time to avoid saturating mobile storage/network.
-  Future<void> _pumpQueue() async {
-    if (_queuePumpRunning) return;
-    _queuePumpRunning = true;
-    try {
-      while (true) {
-        DownloadItem? next;
-        for (final candidate in items.reversed) {
-          if (candidate.status == DownloadStatus.queued) {
-            next = candidate;
-            break;
-          }
-        }
-        if (next == null) break;
-        await resume(next.id);
+  DownloadTask _taskFor(DownloadItem item) {
+    final nativeFilename = item.filePath.split(Platform.pathSeparator).last;
+    return DownloadTask(
+      taskId: item.id,
+      url: item.url,
+      filename: nativeFilename,
+      directory: 'NPlayer',
+      baseDirectory: BaseDirectory.applicationDocuments,
+      updates: Updates.statusAndProgress,
+      allowPause: true,
+      retries: 3,
+      transferHints: {TransferHint.largeFile},
+      displayName: item.fileName,
+    );
+  }
+
+  Future<void> _startTransfer(DownloadItem item) async {
+    final transfer = await FileDownloader().transfers.getOrStart(_taskFor(item));
+    _attach(transfer);
+    _syncTransfer(transfer);
+  }
+
+  void _attach(Transfer transfer) {
+    final id = transfer.task.taskId;
+    final previous = _transfers[id];
+    final oldProgress = _progressListeners.remove(id);
+    final oldStatus = _statusListeners.remove(id);
+    if (previous != null) {
+      if (oldProgress != null) previous.progressNotifier.removeListener(oldProgress);
+      if (oldStatus != null) previous.statusNotifier.removeListener(oldStatus);
+    }
+
+    void progressChanged() {
+      final current = _items[id];
+      if (current == null) return;
+      final fraction = transfer.progressNotifier.value;
+      _items[id] = current.copyWith(
+        progressFraction: fraction,
+        receivedBytes: current.totalBytes > 0 && fraction != null
+            ? (current.totalBytes * fraction).round()
+            : current.receivedBytes,
+      );
+      _emit();
+      unawaited(_persist());
+    }
+
+    void statusChanged() => _syncTransfer(transfer);
+
+    _transfers[id] = transfer;
+    _progressListeners[id] = progressChanged;
+    _statusListeners[id] = statusChanged;
+    transfer.progressNotifier.addListener(progressChanged);
+    transfer.statusNotifier.addListener(statusChanged);
+    progressChanged();
+  }
+
+  void _syncTransfer(Transfer transfer) {
+    final id = transfer.task.taskId;
+    final item = _items[id];
+    if (item == null) return;
+    final status = transfer.statusNotifier.value;
+    DownloadStatus mapped;
+    if (status == TaskStatus.complete) {
+      mapped = DownloadStatus.completed;
+    } else if (status == TaskStatus.failed || status == TaskStatus.notFound) {
+      mapped = DownloadStatus.failed;
+    } else if (status == TaskStatus.canceled) {
+      mapped = DownloadStatus.cancelled;
+    } else if (status == TaskStatus.paused) {
+      mapped = DownloadStatus.paused;
+    } else if (status == TaskStatus.running) {
+      mapped = DownloadStatus.downloading;
+    } else {
+      mapped = DownloadStatus.queued;
+    }
+
+    final fraction = transfer.progressNotifier.value;
+    _items[id] = item.copyWith(
+      status: mapped,
+      progressFraction: fraction,
+      receivedBytes: item.totalBytes > 0 && fraction != null
+          ? (item.totalBytes * fraction).round()
+          : item.receivedBytes,
+      clearError: mapped == DownloadStatus.downloading,
+    );
+    _emit();
+    unawaited(_persist());
+
+    if (mapped == DownloadStatus.completed) {
+      unawaited(_registerTransferFile(id, transfer));
+    } else if (mapped == DownloadStatus.failed) {
+      final error = transfer.exceptionNotifier.value;
+      if (error != null) {
+        _items[id] = _items[id]!.copyWith(error: error.toString());
+        unawaited(_persist());
+        _emit();
       }
-    } finally {
-      _queuePumpRunning = false;
+    }
+  }
+
+  Future<void> _registerTransferFile(String id, Transfer transfer) async {
+    try {
+      final file = await transfer.file;
+      final stat = await file.stat();
+      if (stat.type != FileSystemEntityType.file || stat.size <= 0) return;
+      final current = _items[id];
+      if (current == null) return;
+      _items[id] = current.copyWith(
+        filePath: file.path,
+        receivedBytes: stat.size,
+        totalBytes: stat.size,
+        progressFraction: 1,
+        status: DownloadStatus.completed,
+        clearError: true,
+      );
+      await _registerCompletedFile(file);
+      await _persist();
+      _emit();
+    } catch (error) {
+      final current = _items[id];
+      if (current != null) {
+        _items[id] = current.copyWith(
+          status: DownloadStatus.failed,
+          error: 'The background task completed but its file could not be opened: $error',
+        );
+        await _persist();
+        _emit();
+      }
     }
   }
 
   Future<void> resume(String id) async {
-    var item = _items[id];
+    final item = _items[id];
     if (item == null || item.status == DownloadStatus.completed) return;
-    if (_tokens.containsKey(id)) {
-      if (item.status != DownloadStatus.paused) return;
-      final finished = _transferFinished[id];
-      if (finished != null) await finished.future;
-      item = _items[id];
-      if (item == null ||
-          item.status != DownloadStatus.paused ||
-          _tokens.containsKey(id)) {
-        return;
-      }
+    final existing = _transfers[id];
+    if (existing != null && existing.statusNotifier.value == TaskStatus.paused) {
+      await existing.resume();
+      _syncTransfer(existing);
+      return;
     }
-    final file = File(item.filePath);
-    final exists = await file.exists();
-    final offset = exists ? await file.length() : 0;
-    final token = CancelToken();
-    final transferFinished = Completer<void>();
-    _transferFinished[id] = transferFinished;
-    _tokens[id] = token;
-    var transferOffset = offset;
-    item = item.copyWith(
-      status: DownloadStatus.downloading,
-      receivedBytes: offset,
-      clearError: true,
-    );
-    _items[id] = item;
-    await _persist();
-    _emit();
-
-    try {
-      final response = await _dio.get<ResponseBody>(
-        item.url,
-        cancelToken: token,
-        options: Options(
-          responseType: ResponseType.stream,
-          followRedirects: true,
-          maxRedirects: 5,
-          headers: offset > 0 ? {'Range': 'bytes=$offset-'} : null,
-          validateStatus: (status) => status != null && status >= 200 && status < 400,
-        ),
-      );
-
-      final body = response.data;
-      if (body == null) throw const HttpException('The server returned an empty response.');
-      final isPartial = response.statusCode == HttpStatus.partialContent;
-      final contentRange = response.headers.value('content-range');
-      final rangeMatch = contentRange == null
-          ? null
-          : RegExp(r'^bytes ([0-9]+)-([0-9]+)/([0-9]+|[*])$', caseSensitive: false)
-              .firstMatch(contentRange.trim());
-      if (isPartial) {
-        final rangeStart = int.tryParse(rangeMatch?.group(1) ?? '');
-        final rangeEnd = int.tryParse(rangeMatch?.group(2) ?? '');
-        if (rangeMatch == null ||
-            rangeStart == null ||
-            rangeStart != offset ||
-            rangeEnd == null ||
-            rangeEnd < rangeStart) {
-          throw const HttpException('The server returned an invalid byte-range response.');
-        }
-      }
-      if (offset > 0 && !isPartial) {
-        // Server ignored Range. Restart cleanly instead of corrupting the file.
-        await file.writeAsBytes([], flush: true);
-        transferOffset = 0;
-        _items[id] = _items[id]!.copyWith(receivedBytes: 0, totalBytes: 0);
-      }
-      final append = offset > 0 && isPartial;
-      final contentLength = int.tryParse(response.headers.value(Headers.contentLengthHeader) ?? '');
-      final rangeTotal = rangeMatch?.group(3) == '*'
-          ? null
-          : int.tryParse(rangeMatch?.group(3) ?? '');
-      final responseTotal = rangeTotal ??
-          (contentLength == null ? null : contentLength + transferOffset);
-      final initial = _items[id]!;
-      _items[id] = initial.copyWith(receivedBytes: transferOffset, totalBytes: responseTotal ?? initial.totalBytes);
-      var received = transferOffset;
-      var lastPersisted = transferOffset;
-      final sink = file.openWrite(mode: append ? FileMode.append : FileMode.write);
-      try {
-        await for (final chunk in body.stream) {
-          if (token.isCancelled) break;
-          sink.add(chunk);
-          received += chunk.length;
-          final current = _items[id];
-          if (current != null) {
-            _items[id] = current.copyWith(receivedBytes: received);
-            _emit();
-          }
-          if (received - lastPersisted >= 1024 * 1024) {
-            await _persist();
-            lastPersisted = received;
-          }
-        }
-        await sink.flush();
-      } finally {
-        await sink.close();
-      }
-      if (token.isCancelled) return;
-
-      final finalLength = await file.length();
-      final current = _items[id]!;
-      final expected = current.totalBytes;
-      if (expected > 0 && finalLength < expected) {
-        throw HttpException('The server ended the transfer before the full file arrived.');
-      }
-      _items[id] = current.copyWith(
-        status: DownloadStatus.completed,
-        receivedBytes: finalLength,
-        totalBytes: expected > 0 ? expected : finalLength,
-        clearError: true,
-      );
-      await _registerCompletedFile(file);
-    } catch (error) {
-      if (error is DioException && CancelToken.isCancel(error)) return;
-      final current = _items[id];
-      if (current != null) {
-        final message = error is DioException ? error.message : error.toString();
-        _items[id] = current.copyWith(status: DownloadStatus.failed, error: message ?? 'Download failed');
-      }
-    } finally {
-      _tokens.remove(id);
-      try {
-        await _persist();
-        _emit();
-      } finally {
-        _transferFinished.remove(id);
-        if (!transferFinished.isCompleted) transferFinished.complete();
-      }
-      if (!_queuePumpRunning) unawaited(_pumpQueue());
-    }
+    await _startTransfer(item);
   }
 
   Future<void> pause(String id) async {
-    final item = _items[id];
-    if (item == null || item.status != DownloadStatus.downloading) return;
-    _items[id] = item.copyWith(status: DownloadStatus.paused);
-    _tokens[id]?.cancel('Paused by user');
-    await _persist();
-    _emit();
+    final transfer = _transfers[id];
+    if (transfer == null) return;
+    await transfer.pause();
+    _syncTransfer(transfer);
   }
 
   Future<void> cancel(String id, {bool deletePartialFile = false}) async {
-    _tokens[id]?.cancel('Cancelled by user');
+    final transfer = _transfers[id];
+    if (transfer != null) await transfer.cancel();
     final item = _items[id];
     if (item == null) return;
     if (deletePartialFile) {
@@ -271,14 +294,32 @@ class DownloadManager {
   }
 
   Future<void> remove(String id, {bool deleteFile = false}) async {
+    final transfer = _transfers[id];
+    if (transfer != null && !transfer.statusNotifier.value.isFinalState) {
+      await transfer.cancel();
+    }
     final item = _items[id];
     if (item == null) return;
-    _tokens[id]?.cancel('Removed from queue');
     if (deleteFile) {
       final file = File(item.filePath);
       if (await file.exists()) await file.delete();
     }
     _items.remove(id);
+    await _persist();
+    _emit();
+  }
+
+  Future<void> clearCompleted({bool deleteFiles = false}) async {
+    final completed = _items.values
+        .where((item) => item.status == DownloadStatus.completed)
+        .toList();
+    for (final item in completed) {
+      if (deleteFiles) {
+        final file = File(item.filePath);
+        if (await file.exists()) await file.delete();
+      }
+      _items.remove(item.id);
+    }
     await _persist();
     _emit();
   }
@@ -296,7 +337,9 @@ class DownloadManager {
       const videos = {'mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp', 'ogv'};
       const music = {'mp3', 'm4a', 'aac', 'wav', 'ogg', 'flac', 'opus'};
       const images = {'jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'heic'};
-      const documents = {'pdf', 'txt', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'epub'};
+      const documents = {
+        'pdf', 'txt', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'epub',
+      };
       final kind = videos.contains(extension)
           ? 'Videos'
           : music.contains(extension)
@@ -318,24 +361,8 @@ class DownloadManager {
         ),
       ]);
     } catch (_) {
-      // A library indexing failure must not turn a successful file transfer
-      // into a failed download. The file remains available in Downloads.
+      // Keep a successful transfer successful even if Library indexing fails.
     }
-  }
-
-  Future<void> clearCompleted({bool deleteFiles = false}) async {
-    final completed = _items.values
-        .where((item) => item.status == DownloadStatus.completed)
-        .toList();
-    for (final item in completed) {
-      if (deleteFiles) {
-        final file = File(item.filePath);
-        if (await file.exists()) await file.delete();
-      }
-      _items.remove(item.id);
-    }
-    await _persist();
-    _emit();
   }
 
   Future<void> _persist() async {
@@ -356,14 +383,21 @@ class DownloadManager {
 
   String _safeFileName(String value) {
     final cleaned = value.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_').trim();
-    return cleaned.isEmpty ? 'download.bin' : cleaned.substring(0, cleaned.length > 120 ? 120 : cleaned.length);
+    return cleaned.isEmpty
+        ? 'download.bin'
+        : cleaned.substring(0, cleaned.length > 120 ? 120 : cleaned.length);
   }
 
   Future<void> dispose() async {
-    for (final token in _tokens.values) {
-      token.cancel('Download manager disposed');
+    for (final entry in _transfers.entries) {
+      final progress = _progressListeners[entry.key];
+      final status = _statusListeners[entry.key];
+      if (progress != null) entry.value.progressNotifier.removeListener(progress);
+      if (status != null) entry.value.statusNotifier.removeListener(status);
     }
+    _transfers.clear();
+    _progressListeners.clear();
+    _statusListeners.clear();
     await _changes.close();
-    _dio.close(force: true);
   }
 }
