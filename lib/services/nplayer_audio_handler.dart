@@ -46,6 +46,10 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
   AudioServiceShuffleMode _shuffleMode = AudioServiceShuffleMode.none;
 
   Future<void> playFile(String path, String title) async {
+    _repeatMode = AudioServiceRepeatMode.none;
+    _shuffleMode = AudioServiceShuffleMode.none;
+    await player.setLoopMode(LoopMode.off);
+    await player.setShuffleModeEnabled(false);
     final item = MediaItem(id: path, title: title, album: 'NPlayer');
     queue.add([item]);
     mediaItem.add(item);
@@ -144,17 +148,28 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
   @override
   Future<void> setSpeed(double speed) => player.setSpeed(speed);
 
+  Future<void> setLoopMode(LoopMode mode) async {
+    _repeatMode = switch (mode) {
+      LoopMode.one => AudioServiceRepeatMode.one,
+      LoopMode.all => AudioServiceRepeatMode.all,
+      LoopMode.off => AudioServiceRepeatMode.none,
+    };
+    await player.setLoopMode(mode);
+    _broadcastPlaybackState(player.playbackEvent);
+  }
+
+  Future<void> setShuffleEnabled(bool enabled) => setShuffleMode(
+        enabled ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
+      );
+
   @override
   Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
-    _repeatMode = repeatMode;
-    await player.setLoopMode(
-      switch (repeatMode) {
-        AudioServiceRepeatMode.one => LoopMode.one,
-        AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => LoopMode.all,
-        _ => LoopMode.off,
-      },
-    );
-    _broadcastPlaybackState(player.playbackEvent);
+    final mode = switch (repeatMode) {
+      AudioServiceRepeatMode.one => LoopMode.one,
+      AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => LoopMode.all,
+      _ => LoopMode.off,
+    };
+    await setLoopMode(mode);
   }
 
   @override
