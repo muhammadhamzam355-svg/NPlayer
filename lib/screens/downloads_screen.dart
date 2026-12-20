@@ -294,14 +294,14 @@ class _DownloadsPageState extends State<DownloadsPage> {
               ]),
               const SizedBox(height: 8),
               LinearProgressIndicator(
-                value: item.totalBytes > 0 ? item.progress : null,
+                value: item.progressFraction ?? (item.totalBytes > 0 ? item.progress : null),
               ),
               const SizedBox(height: 6),
               Row(children: [
                 Expanded(
                   child: Text(
                     '${_size(item.receivedBytes)} / '
-                    '${item.totalBytes > 0 ? _size(item.totalBytes) : 'Unknown'}'
+                    '${item.totalBytes > 0 ? _size(item.totalBytes) : (item.progressFraction == null ? 'Unknown' : '${(item.progress * 100).round()}%')}'
                     ' • ${item.status.name}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
