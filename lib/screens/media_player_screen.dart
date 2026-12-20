@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import 'package:flutter/services.dart';
 
 import '../services/subtitle_parser.dart';
+import '../services/nplayer_audio_handler.dart';
 
 class MediaPlayerScreen extends StatefulWidget {
   const MediaPlayerScreen({
@@ -47,12 +48,11 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
     final extension = widget.path.split('.').last.toLowerCase();
     try {
       if (widget.forceAudio || _audioExtensions.contains(extension)) {
-        final player = AudioPlayer();
-        _audio = player;
-        await player.setFilePath(widget.path);
+        final handler = NPlayerAudioHandler.instance;
+        _audio = handler.player;
+        await handler.playFile(widget.path, widget.title);
         if (!mounted) return;
         setState(() {});
-        unawaited(player.play());
       } else if (_videoExtensions.contains(extension)) {
         _isVideo = true;
         final controller = VideoPlayerController.file(
@@ -82,7 +82,6 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
   void dispose() {
     _video?.removeListener(_onVideoChanged);
     _video?.dispose();
-    if (_audio != null) unawaited(_audio!.dispose());
     super.dispose();
   }
 
