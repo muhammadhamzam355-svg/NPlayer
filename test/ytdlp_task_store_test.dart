@@ -40,6 +40,7 @@ void main() {
       '"status":"downloading","createdAt":"2026-12-20T00:00:00.000Z"}]',
     );
 
+    await YtDlpTaskStore.recoverInterruptedTasks();
     final restored = await YtDlpTaskStore.loadTasks();
 
     expect(restored, hasLength(1));
