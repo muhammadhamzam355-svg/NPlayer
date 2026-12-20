@@ -2,6 +2,13 @@
 
 NPlayer includes the following third-party components. Their licenses and notices must be preserved in source and binary distributions.
 
+## material_ui
+
+- Package: `material_ui` 1.14.0
+- License: BSD-3-Clause.
+- Purpose: Flutter Material widget library after the framework's Material/Cupertino package split.
+- Upstream package page: https://pub.dev/packages/material_ui
+
 ## audio_service
 
 - Package: `audio_service` 0.18.19

@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:ytdlp_flutter/ytdlp_flutter.dart';
 
 import '../models/library_entry.dart';

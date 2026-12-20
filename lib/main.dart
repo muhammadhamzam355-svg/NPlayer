@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'screens/downloads_screen.dart';
@@ -316,7 +316,21 @@ class _BrowserScreenState extends State<BrowserScreen> {
       String? selectedUrl;bool allowed=false;
       final chosen=await showModalBottomSheet<Map<String,String>>(context:context,isScrollControlled:true,builder:(sheet)=>StatefulBuilder(builder:(context,setSheet)=>SafeArea(child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,children:[
         const Text('Direct video files'),
-        ...candidates.map((e)=>RadioListTile<String>(value:e['url']!,groupValue:selectedUrl,onChanged:(v)=>setSheet(()=>selectedUrl=v),title:Text(e['label']!,maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text(e['url']!,maxLines:1,overflow:TextOverflow.ellipsis))),
+        RadioGroup<String>(
+          groupValue: selectedUrl,
+          onChanged: (value) => setSheet(() => selectedUrl = value),
+          child: Column(
+            children: candidates
+                .map(
+                  (entry) => RadioListTile<String>(
+                    value: entry['url']!,
+                    title: Text(entry['label']!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text(entry['url']!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                )
+                .toList(),
+          ),
+        ),
         CheckboxListTile(value:allowed,onChanged:(v)=>setSheet(()=>allowed=v??false),title:const Text('I own this media or have permission to download it.')),
         FilledButton(onPressed:allowed&&selectedUrl!=null?()=>Navigator.pop(sheet,candidates.firstWhere((e)=>e['url']==selectedUrl)):null,child:const Text('Add download')),
       ])))));
