@@ -82,16 +82,18 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
       _error = null;
       _savedPath = null;
     });
-    final history = await YtDlpTaskStore.create();
+    YtDlpTaskStore? history;
     final taskTitle = _info?.title ?? 'yt-dlp audio download';
-    await history.save(YtDlpTask(
-      id: _taskId,
-      url: _url.text.trim(),
-      title: taskTitle,
-      status: 'downloading',
-      createdAt: DateTime.now(),
-    ));
+    final taskCreatedAt = DateTime.now();
     try {
+      history = await YtDlpTaskStore.create();
+      await history.save(YtDlpTask(
+        id: _taskId,
+        url: _url.text.trim(),
+        title: taskTitle,
+        status: 'downloading',
+        createdAt: taskCreatedAt,
+      ));
       final path = await _service.downloadAudio(
         rawUrl: _url.text,
         taskId: _taskId,
@@ -128,20 +130,26 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
         url: _url.text.trim(),
         title: taskTitle,
         status: 'completed',
-        createdAt: DateTime.now(),
+        createdAt: taskCreatedAt,
         filePath: path,
       ));
       if (mounted) setState(() => _savedPath = path);
     } catch (error) {
       final cancelled = error is YtdlpCancelledException;
-      await history.save(YtDlpTask(
-        id: _taskId,
-        url: _url.text.trim(),
-        title: taskTitle,
-        status: cancelled ? 'cancelled' : 'failed',
-        createdAt: DateTime.now(),
-        error: _friendlyError(error),
-      ));
+      if (history != null) {
+        try {
+          await history.save(YtDlpTask(
+            id: _taskId,
+            url: _url.text.trim(),
+            title: taskTitle,
+            status: cancelled ? 'cancelled' : 'failed',
+            createdAt: taskCreatedAt,
+            error: _friendlyError(error),
+          ));
+        } catch (_) {
+          // Preserve the original download error if local history cannot be saved.
+        }
+      }
       if (mounted) setState(() => _error = _friendlyError(error));
     } finally {
       if (mounted) setState(() => _downloading = false);
