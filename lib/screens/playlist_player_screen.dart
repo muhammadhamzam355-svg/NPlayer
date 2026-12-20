@@ -10,10 +10,12 @@ class PlaylistPlayerScreen extends StatefulWidget {
     super.key,
     required this.title,
     required this.paths,
+    this.titles = const [],
   });
 
   final String title;
   final List<String> paths;
+  final List<String> titles;
 
   @override
   State<PlaylistPlayerScreen> createState() => _PlaylistPlayerScreenState();
@@ -32,11 +34,15 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
 
   Future<void> _prepare() async {
     try {
-      final files = widget.paths.where((path) => File(path).existsSync()).toList();
+      final validEntries = widget.paths.asMap().entries.where((entry) =>
+          entry.value.startsWith('content://') || File(entry.value).existsSync()).toList();
+      final files = validEntries.map((entry) => entry.value).toList();
+      final titles = validEntries.map((entry) =>
+          entry.key < widget.titles.length ? widget.titles[entry.key] : _name(entry.value)).toList();
       if (files.isEmpty) {
         throw StateError('No available audio files were found in this playlist.');
       }
-      await NPlayerAudioHandler.instance.playPlaylist(files, widget.title);
+      await NPlayerAudioHandler.instance.playPlaylist(files, widget.title, titles: titles);
       if (!mounted) return;
       setState(() => _ready = true);
     } catch (error) {
@@ -72,9 +78,11 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
                   stream: _player.currentIndexStream,
                   builder: (context, indexSnapshot) {
                     final index = indexSnapshot.data ?? 0;
-                    final current = index >= 0 && index < widget.paths.length
-                        ? widget.paths[index]
-                        : widget.paths.first;
+                    final currentIndex = index.clamp(0, widget.paths.length - 1);
+                    final current = widget.paths[currentIndex];
+                    final currentTitle = currentIndex < widget.titles.length
+                        ? widget.titles[currentIndex]
+                        : _name(current);
                     return Padding(
                       padding: const EdgeInsets.all(24),
                       child: Column(
@@ -84,7 +92,7 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
                               size: 112, color: Color(0xFF8B5CF6)),
                           const SizedBox(height: 20),
                           Text(
-                            _name(current),
+                            currentTitle,
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -192,7 +200,7 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
                                       : Icons.music_note_rounded,
                                 ),
                                 title: Text(
-                                  _name(widget.paths[itemIndex]),
+                                  itemIndex < widget.titles.length ? widget.titles[itemIndex] : _name(widget.paths[itemIndex]),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
