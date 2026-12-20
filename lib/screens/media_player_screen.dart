@@ -357,7 +357,10 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
           stream: _audio!.playerStateStream,
           builder: (context, snapshot) {
             final playing = snapshot.data?.playing ?? false;
-            return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            return Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
               StreamBuilder<bool>(
                 stream: _audio!.shuffleModeEnabledStream,
                 builder: (context, shuffleSnapshot) {
