@@ -117,20 +117,52 @@ class NovaShell extends StatefulWidget {
 
 class _NovaShellState extends State<NovaShell> {
   int _selected = 0;
+  final List<Widget?> _pages = List<Widget?>.filled(4, null);
+
+  @override
+  void initState() {
+    super.initState();
+    _pages[0] = _createPage(0);
+  }
+
+  Widget _createPage(int index) {
+    switch (index) {
+      case 0:
+        return widget.enableBrowser
+            ? const BrowserScreen()
+            : const Center(child: Text('Browser test placeholder'));
+      case 1:
+        return const DownloadsPage();
+      case 2:
+        return const LibraryPage();
+      case 3:
+        return SettingsScreen(
+          isDark: widget.isDark,
+          onThemeChanged: widget.onThemeChanged,
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[
-      widget.enableBrowser ? const BrowserScreen() : const Center(child: Text('Browser test placeholder')),
-      const DownloadsPage(),
-      const LibraryPage(),
-      SettingsScreen(isDark: widget.isDark, onThemeChanged: widget.onThemeChanged),
-    ];
+    final children = List<Widget>.generate(
+      _pages.length,
+      (index) => _pages[index] ?? const SizedBox.shrink(),
+    );
     return Scaffold(
-      body: SafeArea(child: IndexedStack(index: _selected, children: pages)),
+      body: SafeArea(
+        child: IndexedStack(index: _selected, children: children),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selected,
-        onDestinationSelected: (index) => setState(() => _selected = index),
+        onDestinationSelected: (index) {
+          setState(() {
+            _selected = index;
+            _pages[index] ??= _createPage(index);
+          });
+        },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.language_rounded), label: 'Browser'),
           NavigationDestination(icon: Icon(Icons.download_rounded), label: 'Downloads'),
