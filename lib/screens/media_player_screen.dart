@@ -9,6 +9,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 import 'package:flutter/services.dart';
 
+import '../services/subtitle_parser.dart';
+
 class MediaPlayerScreen extends StatefulWidget {
   const MediaPlayerScreen({
     super.key,
@@ -29,7 +31,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
   AudioPlayer? _audio;
   Object? _error;
   bool _isVideo = false;
-  List<_SubtitleCue> _subtitles = const [];
+  List<SubtitleCue> _subtitles = const [];
   static const _pipChannel = MethodChannel('com.novaplayer.app/pip');
 
   static const _videoExtensions = {'mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp'};
@@ -202,7 +204,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
           : selected.path == null
               ? ''
               : await File(selected.path!).readAsString();
-      final cues = _parseSubtitles(source);
+      final cues = SubtitleParser.parse(source);
       if (cues.isEmpty) {
         throw const FormatException('No valid subtitle cues were found.');
       }
@@ -221,58 +223,8 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
     }
   }
 
-  List<_SubtitleCue> _parseSubtitles(String source) {
-    final normalized = source
-        .replaceAll('\r\n', '\n')
-        .replaceAll('\r', '\n')
-        .replaceAll('\uFEFF', '');
-    final blocks = normalized.split(RegExp(r'\n\s*\n'));
-    final cues = <_SubtitleCue>[];
-    final timing = RegExp(
-      r'((?:\d{1,2}:)?\d{2}:\d{2}[,.]\d{3})\s*-->\s*((?:\d{1,2}:)?\d{2}:\d{2}[,.]\d{3})',
-    );
-    for (final block in blocks) {
-      final lines = block.split('\n');
-      final index = lines.indexWhere((line) => timing.hasMatch(line));
-      if (index < 0) continue;
-      final match = timing.firstMatch(lines[index]);
-      if (match == null) continue;
-      final start = _parseSubtitleTime(match.group(1)!);
-      final end = _parseSubtitleTime(match.group(2)!);
-      final text = lines.skip(index + 1).join('\n').trim();
-      if (start == null || end == null || end <= start || text.isEmpty) continue;
-      cues.add(_SubtitleCue(start, end, text));
-    }
-    cues.sort((a, b) => a.start.compareTo(b.start));
-    return cues;
-  }
-
-  Duration? _parseSubtitleTime(String value) {
-    final parts = value.replaceAll(',', '.').split(':');
-    if (parts.length != 2 && parts.length != 3) return null;
-    final seconds = parts.last.split('.');
-    if (seconds.length != 2) return null;
-    final hours = parts.length == 3 ? int.tryParse(parts[0]) : 0;
-    final minutes = int.tryParse(parts[parts.length - 2]);
-    final wholeSeconds = int.tryParse(seconds[0]);
-    final milliseconds = int.tryParse(seconds[1]);
-    if ([hours, minutes, wholeSeconds, milliseconds].any((part) => part == null)) {
-      return null;
-    }
-    return Duration(
-      hours: hours!,
-      minutes: minutes!,
-      seconds: wholeSeconds!,
-      milliseconds: milliseconds!,
-    );
-  }
-
-  _SubtitleCue? _subtitleAt(Duration position) {
-    for (final cue in _subtitles) {
-      if (position >= cue.start && position < cue.end) return cue;
-    }
-    return null;
-  }
+  SubtitleCue? _subtitleAt(Duration position) =>
+      SubtitleParser.at(_subtitles, position);
 
   Future<void> _enterPictureInPicture() async {
     if (!Platform.isAndroid) return;
@@ -406,11 +358,4 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
   );
 
   String _time(Duration value) => '${value.inMinutes.remainder(60).toString().padLeft(2, '0')}:${value.inSeconds.remainder(60).toString().padLeft(2, '0')}';
-}
-
-class _SubtitleCue {
-  const _SubtitleCue(this.start, this.end, this.text);
-  final Duration start;
-  final Duration end;
-  final String text;
 }
