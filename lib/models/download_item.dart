@@ -25,8 +25,12 @@ class DownloadItem {
   final String? error;
   final double? progressFraction;
 
-  double get progress => progressFraction?.clamp(0, 1) ??
-      (totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0, 1) : 0);
+  double get progress {
+    final fraction = progressFraction;
+    if (fraction != null) return fraction.clamp(0.0, 1.0).toDouble();
+    if (totalBytes <= 0) return 0.0;
+    return (receivedBytes / totalBytes).clamp(0.0, 1.0).toDouble();
+  }
 
   DownloadItem copyWith({
     DownloadStatus? status,
