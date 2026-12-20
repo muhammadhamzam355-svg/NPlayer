@@ -301,7 +301,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
                   final enabled = shuffleSnapshot.data ?? false;
                   return IconButton(
                     tooltip: enabled ? 'Disable shuffle' : 'Enable shuffle',
-                    onPressed: () => _audio!.setShuffleModeEnabled(!enabled),
+                    onPressed: () => NPlayerAudioHandler.instance.setShuffleEnabled(!enabled),
                     color: enabled ? Theme.of(context).colorScheme.primary : null,
                     icon: const Icon(Icons.shuffle),
                   );
@@ -332,7 +332,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
                   final enabled = loopSnapshot.data == LoopMode.one;
                   return IconButton(
                     tooltip: enabled ? 'Disable repeat one' : 'Repeat current track',
-                    onPressed: () => _audio!.setLoopMode(enabled ? LoopMode.off : LoopMode.one),
+                    onPressed: () => NPlayerAudioHandler.instance.setLoopMode(enabled ? LoopMode.off : LoopMode.one),
                     color: enabled ? Theme.of(context).colorScheme.primary : null,
                     icon: const Icon(Icons.repeat_one),
                   );
