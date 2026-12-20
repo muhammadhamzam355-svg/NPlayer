@@ -49,6 +49,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
         _isVideo = true;
         final controller = VideoPlayerController.file(File(widget.path));
         _video = controller;
+        controller.addListener(_onVideoChanged);
         await controller.initialize();
         await controller.setLooping(false);
         if (!mounted) return;
@@ -62,8 +63,13 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
     }
   }
 
+  void _onVideoChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _video?.removeListener(_onVideoChanged);
     _video?.dispose();
     if (_audio != null) unawaited(_audio!.dispose());
     super.dispose();
@@ -84,9 +90,19 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     IconButton(
+                      tooltip: 'Back 10 seconds',
+                      onPressed: () => _seekVideo(-10),
+                      icon: const Icon(Icons.replay_10),
+                    ),
+                    IconButton(
                       iconSize: 52,
-                      onPressed: () => setState(() => _video!.value.isPlaying ? _video!.pause() : _video!.play()),
+                      onPressed: () => _video!.value.isPlaying ? _video!.pause() : _video!.play(),
                       icon: Icon(_video!.value.isPlaying ? Icons.pause_circle : Icons.play_circle),
+                    ),
+                    IconButton(
+                      tooltip: 'Forward 10 seconds',
+                      onPressed: () => _seekVideo(10),
+                      icon: const Icon(Icons.forward_10),
                     ),
                     PopupMenuButton<double>(
                       tooltip: 'Playback speed',
@@ -114,6 +130,18 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
             : const CircularProgressIndicator(),
     ),
   );
+
+  Future<void> _seekVideo(int seconds) async {
+    final controller = _video;
+    if (controller == null || !controller.value.isInitialized) return;
+    final target = controller.value.position + Duration(seconds: seconds);
+    final bounded = target < Duration.zero
+        ? Duration.zero
+        : target > controller.value.duration
+            ? controller.value.duration
+            : target;
+    await controller.seekTo(bounded);
+  }
 
   Widget _audioControls() => StreamBuilder<Duration?>(
     stream: _audio!.durationStream,
