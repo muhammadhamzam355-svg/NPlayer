@@ -18,7 +18,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _confirmDownloads = true;
   bool _clearOnExit = false;
   String _searchEngine = 'Google';
   bool _loading = true;
@@ -33,7 +32,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final preferences = await SharedPreferences.getInstance();
     if (!mounted) return;
     setState(() {
-      _confirmDownloads = preferences.getBool('confirm_downloads') ?? true;
       _clearOnExit = preferences.getBool('clear_browser_on_exit') ?? false;
       _searchEngine = preferences.getString('search_engine') ?? 'Google';
       _loading = false;
@@ -159,15 +157,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ]),
         _section(context, 'Downloads', [
-          SwitchListTile(
-            value: _confirmDownloads,
-            onChanged: (value) {
-              setState(() => _confirmDownloads = value);
-              _saveBool('confirm_downloads', value);
-            },
-            secondary: const Icon(Icons.download_outlined),
-            title: const Text('Confirm before downloading'),
-            subtitle: const Text('Ask before adding a direct file URL to the queue'),
+          const ListTile(
+            leading: Icon(Icons.notifications_active_outlined),
+            title: Text('Background notifications'),
+            subtitle: Text('Android asks for notification permission when you start your first download or music playback.'),
           ),
           const ListTile(
             leading: Icon(Icons.verified_user_outlined),
