@@ -12,7 +12,7 @@ NPlayer is an Android-first Flutter media browser and offline media organizer.
 - Range-based resume when the origin server supports HTTP byte ranges; a server that ignores ranges is handled by restarting the transfer.
 - Download queue is stored locally and interrupted active items restore as paused.
 - Library imports user-selected local media/document files using Android's system file picker and persists the selected file list locally; it does not silently scan private or shared storage.
-- Built-in local audio playback via just_audio and local video playback via video_player, with seeking and playback-speed controls.
+- Built-in local audio playback via just_audio and local video playback via video_player, with seeking, skip controls, playback speed, audio shuffle and repeat-one controls. Library items explicitly categorized as Music use the audio engine even when stored in a WebM container.
 - Unit tests for download task serialization/progress and widget tests for navigation/theme.
 
 ## Third-party licensing
