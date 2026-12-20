@@ -159,7 +159,9 @@ class DownloadManager {
       final contentRange = response.headers.value('content-range');
       final rangeMatch = contentRange == null
           ? null
-          : RegExp(r'^bytes ([0-9]+)-([0-9]+)/([0-9]+|[*])      final initial = _items[id]!;
+          : RegExp(r'^bytes ([0-9]+)-([0-9]+)/([0-9]+|[*])$', caseSensitive: false)
+              .firstMatch(contentRange.trim());
+      final initial = _items[id]!;
       _items[id] = initial.copyWith(receivedBytes: transferOffset, totalBytes: responseTotal ?? initial.totalBytes);
       var received = transferOffset;
       var lastPersisted = transferOffset;
