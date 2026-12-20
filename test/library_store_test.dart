@@ -55,6 +55,14 @@ void main() {
     expect(store.entries.single.name, 'renamed.mp3');
   });
 
+  test('favorite state is persisted and can be updated', () async {
+    final store = await LibraryStore.create();
+    final entry = LibraryEntry(path:'/media/fav.mp3',name:'fav.mp3',size:12,extension:'mp3',addedAt:DateTime.utc(2026));
+    await store.addAll([entry]);
+    await store.update(LibraryEntry(path:entry.path,name:entry.name,size:entry.size,extension:entry.extension,addedAt:entry.addedAt,favorite:true));
+    expect((await LibraryStore.create()).entries.single.favorite, isTrue);
+  });
+
   test('remove and clear update persisted library state', () async {
     final store = await LibraryStore.create();
     await store.addAll([
