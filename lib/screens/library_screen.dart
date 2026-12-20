@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../models/library_entry.dart';
 import '../services/library_store.dart';
 import '../services/playlist_store.dart';
+import '../services/media_store_scanner.dart';
 import 'media_player_screen.dart';
 import 'playlist_player_screen.dart';
 
@@ -33,6 +34,24 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void dispose() {
     super.dispose();
+  }
+
+  Future<void> _scanDevice() async {
+    try {
+      final store = _store;
+      if (store == null) return;
+      final scanned = await MediaStoreScanner.scan();
+      await store.addAll(scanned);
+      if (!mounted) return;
+      setState(() => _entries = store.entries);
+      _message(
+        scanned.isEmpty
+            ? 'No accessible media was found on this device.'
+            : 'Indexed ${scanned.length} device media items.',
+      );
+    } catch (error) {
+      if (mounted) _message('Device media scan failed: $error');
+    }
   }
 
   Future<void> _scanFolder() async {
@@ -333,6 +352,7 @@ class _LibraryPageState extends State<LibraryPage> {
               title: const Text('Library'),
               actions: [
                 IconButton(onPressed: _managePlaylists, tooltip: 'Music playlists', icon: const Icon(Icons.queue_music)),
+                IconButton(onPressed: _scanDevice, tooltip: 'Scan device media', icon: const Icon(Icons.perm_media_outlined)),
                 IconButton(onPressed: _scanFolder, tooltip: 'Scan selected folder', icon: const Icon(Icons.folder_search)),
                 IconButton(
                   onPressed: _import,
