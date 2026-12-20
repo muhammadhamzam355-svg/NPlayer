@@ -12,6 +12,7 @@ import 'services/background_download_runtime.dart';
 import 'services/download_manager.dart';
 import 'services/direct_video_policy.dart';
 import 'services/ytdlp_task_store.dart';
+import 'services/nplayer_audio_handler.dart';
 
 const _brand = Color(0xFF8B5CF6);
 const _background = Color(0xFF090A13);
@@ -19,6 +20,7 @@ const _background = Color(0xFF090A13);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await SharedPreferences.getInstance();
+  await NPlayerAudioHandler.initialize();
   try {
     await BackgroundDownloadRuntime.initialize();
   } catch (_) {
