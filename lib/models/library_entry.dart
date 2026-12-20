@@ -6,6 +6,7 @@ class LibraryEntry {
     required this.extension,
     required this.addedAt,
     this.kind,
+    this.favorite = false,
   });
 
   final String path;
@@ -14,6 +15,7 @@ class LibraryEntry {
   final String extension;
   final DateTime addedAt;
   final String? kind;
+  final bool favorite;
 
   Map<String, Object?> toJson() => {
     'path': path,
@@ -22,6 +24,7 @@ class LibraryEntry {
     'extension': extension,
     'addedAt': addedAt.toIso8601String(),
     'kind': kind,
+    'favorite': favorite,
   };
 
   factory LibraryEntry.fromJson(Map<String, dynamic> json) => LibraryEntry(
@@ -31,5 +34,6 @@ class LibraryEntry {
     extension: (json['extension'] as String? ?? '').toLowerCase(),
     addedAt: DateTime.tryParse(json['addedAt'] as String? ?? '') ?? DateTime.now(),
     kind: json['kind'] as String?,
+    favorite: json['favorite'] as bool? ?? false,
   );
 }
