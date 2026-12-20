@@ -14,7 +14,7 @@ Planned internal layers:
 - Flutter UI: `YtDlpScreen` presents URL inspection, metadata, explicit permission confirmation, audio-only download progress, cancellation and engine update.
 - Domain service: `YtDlpService` validates HTTP(S) URLs, initializes the engine once, routes metadata/download/update calls and writes output under the app's private documents directory.
 - Engine: `ytdlp_flutter` delegates Android work to youtubedl-android and the real yt-dlp engine. The first initialization may download/extract runtime files; Android API 24+ and `extractNativeLibs=true` are configured.
-- Persistence: completed audio files are registered as Music in the local Library. `YtDlpTaskStore` persists up to 100 yt-dlp task records, and the Downloads screen displays completed, failed, cancelled and interrupted audio tasks. Active tasks are marked interrupted on next load because the wrapper does not expose durable task restoration or resume.
+- Persistence: completed audio files are registered as Music in the local Library and playback is routed to the audio engine even when the source container uses a video-oriented extension such as WebM. `YtDlpTaskStore` persists up to 100 yt-dlp task records, and the Downloads screen displays completed, failed, cancelled and interrupted audio tasks. App startup marks any previously active task as interrupted because the wrapper does not expose durable task restoration or resume.
 - Packaging: arm64-v8a only is selected to avoid bundling another large native runtime ABI. Split-per-ABI release output remains configured.
 - Licensing: the Android backend includes GPL-3.0-licensed code. See [third-party notices](THIRD_PARTY_NOTICES.md) before distributing the application.
 
