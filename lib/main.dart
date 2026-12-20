@@ -250,6 +250,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
           video.querySelectorAll('source[src]').forEach(source => add(source.src, `Video ${index + 1}`));
         });
         document.querySelectorAll('video source[src]').forEach((source, index) => add(source.src, `Video source ${index + 1}`));
+        document.querySelectorAll('a[href]').forEach((anchor, index) => add(anchor.href, anchor.textContent.trim() || `Video link ${index + 1}`));
         return Array.from(found.values());
       })())''');
       dynamic decoded = raw;
