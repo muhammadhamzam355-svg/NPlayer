@@ -165,6 +165,7 @@ class DownloadManager {
         final rangeStart = int.tryParse(rangeMatch?.group(1) ?? '');
         final rangeEnd = int.tryParse(rangeMatch?.group(2) ?? '');
         if (rangeMatch == null ||
+            rangeStart == null ||
             rangeStart != offset ||
             rangeEnd == null ||
             rangeEnd < rangeStart) {
