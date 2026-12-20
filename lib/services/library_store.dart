@@ -45,6 +45,13 @@ class LibraryStore {
     await _persist();
   }
 
+  Future<void> update(LibraryEntry entry) async {
+    final index = _entries.indexWhere((item) => item.path == entry.path);
+    if (index < 0) return;
+    _entries[index] = entry;
+    await _persist();
+  }
+
   Future<void> remove(String path) async {
     _entries.removeWhere((entry) => entry.path == path);
     await _persist();
