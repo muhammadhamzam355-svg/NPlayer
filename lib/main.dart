@@ -7,6 +7,7 @@ import 'screens/downloads_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/browser_store.dart';
+import 'services/ytdlp_task_store.dart';
 
 const _brand = Color(0xFF8B5CF6);
 const _background = Color(0xFF090A13);
@@ -14,6 +15,11 @@ const _background = Color(0xFF090A13);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await SharedPreferences.getInstance();
+  try {
+    await YtDlpTaskStore.recoverInterruptedTasks();
+  } catch (_) {
+    // A damaged optional history must not prevent the app from starting.
+  }
   runApp(NovaPlayerApp(preferences: preferences));
 }
 
