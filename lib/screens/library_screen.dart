@@ -35,6 +35,66 @@ class _LibraryPageState extends State<LibraryPage> {
     super.dispose();
   }
 
+  Future<void> _scanFolder() async {
+    try {
+      final selectedPath = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: 'Choose a media folder to scan',
+      );
+      if (selectedPath == null || !mounted) return;
+      final root = Directory(selectedPath);
+      if (!await root.exists()) {
+        throw FileSystemException('The selected folder is not accessible.', selectedPath);
+      }
+      final store = _store;
+      if (store == null) return;
+      final entries = <LibraryEntry>[];
+      var truncated = false;
+      await for (final entity in root.list(recursive: true, followLinks: false)) {
+        if (entity is! File) continue;
+        final extension = entity.path.split('.').last.toLowerCase();
+        if (!_video.contains(extension) &&
+            !_audio.contains(extension) &&
+            !_images.contains(extension) &&
+            !_docs.contains(extension)) {
+          continue;
+        }
+        final stat = await entity.stat();
+        if (stat.type != FileSystemEntityType.file) continue;
+        final kind = _video.contains(extension)
+            ? 'Videos'
+            : _audio.contains(extension)
+                ? 'Music'
+                : _images.contains(extension)
+                    ? 'Images'
+                    : 'Documents';
+        entries.add(
+          LibraryEntry(
+            path: entity.path,
+            name: entity.uri.pathSegments.last,
+            size: stat.size,
+            extension: extension,
+            addedAt: DateTime.now(),
+            kind: kind,
+          ),
+        );
+        if (entries.length >= 5000) {
+          truncated = true;
+          break;
+        }
+      }
+      await store.addAll(entries);
+      if (!mounted) return;
+      _message(
+        entries.isEmpty
+            ? 'No supported media found in that folder.'
+            : 'Scanned ${entries.length} media files${truncated ? ' (first 5,000)' : ''}.',
+      );
+      await _refresh();
+    } catch (error) {
+      if (mounted) _message('Folder scan failed: $error');
+    }
+  }
+
   Future<void> _import() async {
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -218,6 +278,7 @@ class _LibraryPageState extends State<LibraryPage> {
               title: const Text('Library'),
               actions: [
                 IconButton(onPressed: _managePlaylists, tooltip: 'Music playlists', icon: const Icon(Icons.queue_music)),
+                IconButton(onPressed: _scanFolder, tooltip: 'Scan selected folder', icon: const Icon(Icons.folder_search)),
                 IconButton(
                   onPressed: _import,
                   tooltip: 'Import media',
