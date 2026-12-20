@@ -17,3 +17,10 @@
 - yt-dlp jobs are not yet persisted in the Downloads queue while in progress.
 - Background downloads and Android notifications remain unimplemented.
 - A release build and test run are still required before the APK can be considered verified.
+
+
+## 0.4.0+4 follow-up
+- Added persistent yt-dlp task history in the Downloads screen.
+- Added recovery labeling for unfinished yt-dlp tasks after app restart.
+- Added serialization tests for yt-dlp task records.
+- Kept the yt-dlp wrapper's current audio-only and non-resumable limitations explicit.
