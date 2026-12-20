@@ -1,0 +1,166 @@
+import 'package:audio_service/audio_service.dart';
+import 'package:just_audio/just_audio.dart';
+
+class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
+  NPlayerAudioHandler() {
+    player.playbackEventStream.listen(
+      _broadcastPlaybackState,
+      onError: (Object error, StackTrace stackTrace) {
+        playbackState.add(
+          playbackState.value.copyWith(
+            processingState: AudioProcessingState.error,
+          ),
+        );
+      },
+    );
+    player.currentIndexStream.listen(_updateCurrentMediaItem);
+  }
+
+  static NPlayerAudioHandler? _instance;
+  static Future<NPlayerAudioHandler>? _initialization;
+
+  static NPlayerAudioHandler get instance {
+    final handler = _instance;
+    if (handler == null) {
+      throw StateError('NPlayer audio service has not been initialized.');
+    }
+    return handler;
+  }
+
+  static Future<NPlayerAudioHandler> initialize() =>
+      _initialization ??= AudioService.init(
+        builder: () {
+          final handler = NPlayerAudioHandler();
+          _instance = handler;
+          return handler;
+        },
+        config: const AudioServiceConfig(
+          androidNotificationChannelId: 'com.novaplayer.app.audio',
+          androidNotificationChannelName: 'NPlayer audio playback',
+          androidNotificationOngoing: true,
+        ),
+      );
+
+  final AudioPlayer player = AudioPlayer();
+  AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.none;
+  AudioServiceShuffleMode _shuffleMode = AudioServiceShuffleMode.none;
+
+  Future<void> playFile(String path, String title) async {
+    final item = MediaItem(id: path, title: title, album: 'NPlayer');
+    queue.add([item]);
+    mediaItem.add(item);
+    await player.setAudioSource(AudioSource.file(path));
+    await player.play();
+  }
+
+  Future<void> playPlaylist(List<String> paths, String playlistName) async {
+    if (paths.isEmpty) return;
+    final items = paths
+        .map(
+          (path) => MediaItem(
+            id: path,
+            title: path.split('/').last,
+            album: playlistName,
+          ),
+        )
+        .toList(growable: false);
+    queue.add(items);
+    mediaItem.add(items.first);
+    await player.setAudioSource(
+      ConcatenatingAudioSource(
+        children: paths.map((path) => AudioSource.file(path)).toList(),
+      ),
+    );
+    await player.play();
+  }
+
+  void _updateCurrentMediaItem(int? index) {
+    if (index == null) return;
+    final items = queue.value;
+    if (index >= 0 && index < items.length) {
+      mediaItem.add(items[index]);
+    }
+  }
+
+  void _broadcastPlaybackState(PlaybackEvent event) {
+    final controls = <MediaControl>[
+      MediaControl.skipToPrevious,
+      player.playing ? MediaControl.pause : MediaControl.play,
+      MediaControl.skipToNext,
+      MediaControl.stop,
+    ];
+    playbackState.add(
+      PlaybackState(
+        controls: controls,
+        systemActions: const {
+          MediaAction.seek,
+          MediaAction.seekForward,
+          MediaAction.seekBackward,
+        },
+        androidCompactActionIndices: const [0, 1, 2],
+        processingState: const {
+          ProcessingState.idle: AudioProcessingState.idle,
+          ProcessingState.loading: AudioProcessingState.loading,
+          ProcessingState.buffering: AudioProcessingState.buffering,
+          ProcessingState.ready: AudioProcessingState.ready,
+          ProcessingState.completed: AudioProcessingState.completed,
+        }[player.processingState]!,
+        playing: player.playing,
+        updatePosition: player.position,
+        bufferedPosition: player.bufferedPosition,
+        speed: player.speed,
+        queueIndex: event.currentIndex,
+        repeatMode: _repeatMode,
+        shuffleMode: _shuffleMode,
+      ),
+    );
+  }
+
+  @override
+  Future<void> play() => player.play();
+
+  @override
+  Future<void> pause() => player.pause();
+
+  @override
+  Future<void> stop() async {
+    await player.stop();
+    await super.stop();
+  }
+
+  @override
+  Future<void> seek(Duration position) => player.seek(position);
+
+  @override
+  Future<void> skipToNext() => player.seekToNext();
+
+  @override
+  Future<void> skipToPrevious() => player.seekToPrevious();
+
+  @override
+  Future<void> skipToQueueItem(int index) =>
+      player.seek(Duration.zero, index: index);
+
+  @override
+  Future<void> setSpeed(double speed) => player.setSpeed(speed);
+
+  @override
+  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
+    _repeatMode = repeatMode;
+    await player.setLoopMode(
+      switch (repeatMode) {
+        AudioServiceRepeatMode.one => LoopMode.one,
+        AudioServiceRepeatMode.all || AudioServiceRepeatMode.group => LoopMode.all,
+        _ => LoopMode.off,
+      },
+    );
+    _broadcastPlaybackState(player.playbackEvent);
+  }
+
+  @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
+    _shuffleMode = shuffleMode;
+    await player.setShuffleModeEnabled(shuffleMode != AudioServiceShuffleMode.none);
+    _broadcastPlaybackState(player.playbackEvent);
+  }
+}
