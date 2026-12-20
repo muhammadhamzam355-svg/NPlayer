@@ -7,7 +7,8 @@ NPlayer is an Android-first Flutter media browser and offline media organizer.
 - WebView browser with HTTP/HTTPS navigation, search, back/forward, reload and loading/error states.
 - Persistent dark/light theme preference and a dedicated settings screen with saved browser/download preferences and clear-history action.
 - Persistent direct-file download queue with sequential task execution, progress, pause, resume, cancel and removal controls.
-- On-device yt-dlp integration for public media-page metadata inspection and best-audio downloads, with progress and cancellation; successful audio files are added to the local Library.
+- On-device yt-dlp integration for public media-page metadata inspection and best-audio downloads, with progress, cancellation and a persistent task history surfaced in Downloads; successful audio files are added to the local Library.
+- yt-dlp task history retains the latest 100 records and marks unfinished tasks as interrupted after an app restart; the wrapper does not expose durable resume for these jobs.
 - Range-based resume when the origin server supports HTTP byte ranges; a server that ignores ranges is handled by restarting the transfer.
 - Download queue is stored locally and interrupted active items restore as paused.
 - Library imports user-selected local media/document files using Android's system file picker and persists the selected file list locally; it does not silently scan private or shared storage.
