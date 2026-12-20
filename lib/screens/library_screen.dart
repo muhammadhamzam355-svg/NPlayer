@@ -540,6 +540,13 @@ class _LibraryPageState extends State<LibraryPage> {
         },
       );
 
+  void _message(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   Widget _emptyState(String title, String detail) => Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
