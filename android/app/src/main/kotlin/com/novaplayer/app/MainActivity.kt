@@ -181,7 +181,7 @@ class MainActivity : AudioServiceActivity() {
             val sizeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
             val dateColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
             val mimeColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.MIME_TYPE)
-            while (cursor.moveToNext()) {
+            while (cursor.moveToNext() && rows.size < 5000) {
                 val id = cursor.getLong(idColumn)
                 val name = if (cursor.isNull(nameColumn)) "media_$id" else cursor.getString(nameColumn)
                 val mime = if (cursor.isNull(mimeColumn)) "" else cursor.getString(mimeColumn)
