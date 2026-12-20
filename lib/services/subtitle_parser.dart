@@ -50,12 +50,15 @@ class SubtitleParser {
     final minutes = int.tryParse(parts[parts.length - 2]);
     final wholeSeconds = int.tryParse(seconds[0]);
     final milliseconds = int.tryParse(seconds[1]);
-    if ([hours, minutes, wholeSeconds, milliseconds].any((part) => part == null)) {
+    if (hours == null ||
+        minutes == null ||
+        wholeSeconds == null ||
+        milliseconds == null) {
       return null;
     }
-    if (minutes! > 59 || wholeSeconds! > 59 || milliseconds! > 999) return null;
+    if (minutes > 59 || wholeSeconds > 59 || milliseconds > 999) return null;
     return Duration(
-      hours: hours!,
+      hours: hours,
       minutes: minutes,
       seconds: wholeSeconds,
       milliseconds: milliseconds,
