@@ -58,13 +58,19 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
     await player.play();
   }
 
-  Future<void> playPlaylist(List<String> paths, String playlistName) async {
+  Future<void> playPlaylist(
+    List<String> paths,
+    String playlistName, {
+    List<String>? titles,
+  }) async {
     if (paths.isEmpty) return;
-    final items = paths
+    final items = paths.asMap().entries
         .map(
-          (path) => MediaItem(
-            id: path,
-            title: path.split('/').last,
+          (entry) => MediaItem(
+            id: entry.value,
+            title: titles != null && entry.key < titles.length
+                ? titles[entry.key]
+                : entry.value.split('/').last,
             album: playlistName,
           ),
         )
