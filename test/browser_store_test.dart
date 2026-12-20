@@ -16,6 +16,15 @@ void main() {
     expect(store.history, ['https://example.com/one', 'https://example.com/two']);
   });
 
+  test('clearing bookmarks leaves browsing history untouched', () async {
+    final store = await BrowserStore.create();
+    await store.addVisit('https://example.com');
+    await store.toggleBookmark('https://example.com');
+    await store.clearBookmarks();
+    expect(store.bookmarks, isEmpty);
+    expect(store.history, ['https://example.com']);
+  });
+
   test('bookmark toggles add and remove an address', () async {
     final store = await BrowserStore.create();
     await store.toggleBookmark('https://example.com');
