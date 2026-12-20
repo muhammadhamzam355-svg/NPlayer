@@ -78,7 +78,7 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
                   stream: _player.currentIndexStream,
                   builder: (context, indexSnapshot) {
                     final index = indexSnapshot.data ?? 0;
-                    final currentIndex = index.clamp(0, widget.paths.length - 1);
+                    final currentIndex = index.clamp(0, widget.paths.length - 1).toInt();
                     final current = widget.paths[currentIndex];
                     final currentTitle = currentIndex < widget.titles.length
                         ? widget.titles[currentIndex]
