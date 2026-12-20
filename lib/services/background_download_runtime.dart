@@ -10,6 +10,9 @@ class BackgroundDownloadRuntime {
 
   static Future<void> _initialize() async {
     final downloader = FileDownloader();
+    await downloader.configure(
+      globalConfig: (Config.holdingQueue, (1, 1, 1)),
+    );
     await downloader.start(autoCleanDatabase: true);
     downloader.configureNotification(
       running: const TaskNotification('NPlayer downloading', '{filename} · {progress}'),
