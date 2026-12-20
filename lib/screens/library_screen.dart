@@ -17,6 +17,7 @@ class _LibraryPageState extends State<LibraryPage> {
   LibraryStore? _store;
   List<LibraryEntry> _entries = const [];
   String _filter = 'All';
+  bool _favoritesOnly = false;
   String _query = '';
 
   static const _video = {'mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp'};
@@ -74,6 +75,13 @@ class _LibraryPageState extends State<LibraryPage> {
     return 'Documents';
   }
 
+  Future<void> _toggleFavorite(LibraryEntry file) async {
+    final store = _store;
+    if (store == null) return;
+    await store.update(LibraryEntry(path:file.path,name:file.name,size:file.size,extension:file.extension,addedAt:file.addedAt,kind:file.kind,favorite:!file.favorite));
+    if (mounted) setState(() => _entries = store.entries);
+  }
+
   Future<void> _remove(LibraryEntry file) async {
     final store = _store;
     if (store == null) return;
@@ -98,6 +106,7 @@ class _LibraryPageState extends State<LibraryPage> {
           final visible = _entries.where((file) {
             final categoryMatches = _filter == 'All' || _category(file) == _filter;
             return categoryMatches &&
+                (!_favoritesOnly || file.favorite) &&
                 file.name.toLowerCase().contains(_query.toLowerCase());
           }).toList();
 
@@ -140,7 +149,7 @@ class _LibraryPageState extends State<LibraryPage> {
                         'Videos',
                         'Music',
                         'Images',
-                        'Documents'
+                        'Documents',
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -152,6 +161,15 @@ class _LibraryPageState extends State<LibraryPage> {
                           ),
                         ),
                     ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: FilterChip(
+                    avatar: const Icon(Icons.favorite, size: 16),
+                    label: const Text('Favorites'),
+                    selected: _favoritesOnly,
+                    onSelected: (value) => setState(() => _favoritesOnly = value),
                   ),
                 ),
                 Expanded(
@@ -192,7 +210,13 @@ class _LibraryPageState extends State<LibraryPage> {
                                 subtitle: Text(
                                   '$category • ${_formatSize(file.size)}',
                                 ),
-                                trailing: PopupMenuButton<String>(
+                                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                                  IconButton(
+                                    tooltip: file.favorite ? 'Remove favorite' : 'Add favorite',
+                                    onPressed: () => _toggleFavorite(file),
+                                    icon: Icon(file.favorite ? Icons.favorite : Icons.favorite_border, color: file.favorite ? Colors.pinkAccent : null),
+                                  ),
+                                  PopupMenuButton<String>(
                                   onSelected: (action) {
                                     if (action == 'remove') _remove(file);
                                     if (action == 'info') {
@@ -224,7 +248,8 @@ class _LibraryPageState extends State<LibraryPage> {
                                       child: Text('Remove from library'),
                                     ),
                                   ],
-                                ),
+                                  ),
+                                ]),
                                 onTap: playable
                                     ? () => Navigator.of(context).push(
                                           MaterialPageRoute(
