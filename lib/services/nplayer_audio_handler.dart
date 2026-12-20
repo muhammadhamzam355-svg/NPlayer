@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 
+import 'background_download_runtime.dart';
+
 class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   NPlayerAudioHandler() {
     equalizer = AndroidEqualizer();
@@ -55,6 +57,11 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
   DateTime? _sleepTimerDeadline;
 
   Future<void> playFile(String path, String title) async {
+    try {
+      await BackgroundDownloadRuntime.requestNotificationPermission();
+    } catch (_) {
+      // Audio playback remains available if notification permission is denied.
+    }
     _repeatMode = AudioServiceRepeatMode.none;
     _shuffleMode = AudioServiceShuffleMode.none;
     await player.setLoopMode(LoopMode.off);
@@ -73,6 +80,11 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
     List<String>? titles,
   }) async {
     if (paths.isEmpty) return;
+    try {
+      await BackgroundDownloadRuntime.requestNotificationPermission();
+    } catch (_) {
+      // Audio playback remains available if notification permission is denied.
+    }
     final items = paths.asMap().entries
         .map(
           (entry) => MediaItem(
