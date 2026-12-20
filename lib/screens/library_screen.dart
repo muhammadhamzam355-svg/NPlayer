@@ -143,7 +143,7 @@ class _LibraryPageState extends State<LibraryPage> {
                           onPressed: () async {
                             await playlists.delete(entry.key);
                             if (sheet.mounted) Navigator.pop(sheet);
-                            if (mounted) _managePlaylists();
+                            if (mounted) await _managePlaylists();
                           },
                         ),
                       ),
