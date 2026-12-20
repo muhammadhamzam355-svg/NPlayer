@@ -32,7 +32,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
   int? _eta;
   String? _error;
   String? _savedPath;
-  late final String _taskId =
+  late String _taskId =
       'nplayer-${DateTime.now().microsecondsSinceEpoch}';
 
   @override
@@ -73,6 +73,7 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
     if (_downloading || _loadingInfo || _updatingEngine || !_authorized ||
         _info == null ||
         _inspectedUrl != _url.text.trim()) return;
+    _taskId = 'nplayer-${DateTime.now().microsecondsSinceEpoch}';
     setState(() {
       _downloading = true;
       _progress = null;
