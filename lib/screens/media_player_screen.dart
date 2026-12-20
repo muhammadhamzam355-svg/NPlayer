@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
+
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
+import 'package:flutter/services.dart';
 
 class MediaPlayerScreen extends StatefulWidget {
   const MediaPlayerScreen({
@@ -25,6 +28,8 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
   AudioPlayer? _audio;
   Object? _error;
   bool _isVideo = false;
+  List<_SubtitleCue> _subtitles = const [];
+  static const _pipChannel = MethodChannel('com.novaplayer.app/pip');
 
   static const _videoExtensions = {'mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp'};
   static const _audioExtensions = {'mp3', 'm4a', 'aac', 'wav', 'ogg', 'flac', 'opus'};
@@ -77,14 +82,62 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+    appBar: AppBar(
+      title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      actions: [
+        if (_isVideo) ...[
+          IconButton(
+            tooltip: 'Load subtitles',
+            onPressed: _selectSubtitles,
+            icon: const Icon(Icons.subtitles_outlined),
+          ),
+          IconButton(
+            tooltip: 'Picture-in-picture',
+            onPressed: _enterPictureInPicture,
+            icon: const Icon(Icons.picture_in_picture_alt_outlined),
+          ),
+        ],
+      ],
+    ),
     body: Center(
       child: _error != null
         ? Padding(padding: const EdgeInsets.all(24), child: Text('Unable to play this file.\n$_error', textAlign: TextAlign.center))
         : _isVideo
           ? _video?.value.isInitialized == true
             ? Column(mainAxisSize: MainAxisSize.min, children: [
-                AspectRatio(aspectRatio: _video!.value.aspectRatio, child: VideoPlayer(_video!)),
+                AspectRatio(
+                  aspectRatio: _video!.value.aspectRatio,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      VideoPlayer(_video!),
+                      if (_subtitleAt(_video!.value.position) case final cue?)
+                        Positioned(
+                          left: 12,
+                          right: 12,
+                          bottom: 22,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              child: Text(
+                                cue.text,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
                 VideoProgressIndicator(_video!, allowScrubbing: true, padding: const EdgeInsets.all(16)),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -130,6 +183,113 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
             : const CircularProgressIndicator(),
     ),
   );
+
+  Future<void> _selectSubtitles() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['srt', 'vtt'],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final selected = result.files.single;
+      final source = selected.bytes != null
+          ? String.fromCharCodes(selected.bytes!)
+          : selected.path == null
+              ? ''
+              : await File(selected.path!).readAsString();
+      final cues = _parseSubtitles(source);
+      if (cues.isEmpty) {
+        throw const FormatException('No valid subtitle cues were found.');
+      }
+      if (mounted) {
+        setState(() => _subtitles = cues);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Loaded ${cues.length} subtitle cues.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not load subtitles: $error')),
+        );
+      }
+    }
+  }
+
+  List<_SubtitleCue> _parseSubtitles(String source) {
+    final normalized = source
+        .replaceAll('\r\n', '\n')
+        .replaceAll('\r', '\n')
+        .replaceAll('\uFEFF', '');
+    final blocks = normalized.split(RegExp(r'\n\s*\n'));
+    final cues = <_SubtitleCue>[];
+    final timing = RegExp(
+      r'(\d{1,2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{3})',
+    );
+    for (final block in blocks) {
+      final lines = block.split('\n');
+      final index = lines.indexWhere((line) => timing.hasMatch(line));
+      if (index < 0) continue;
+      final match = timing.firstMatch(lines[index]);
+      if (match == null) continue;
+      final start = _parseSubtitleTime(match.group(1)!);
+      final end = _parseSubtitleTime(match.group(2)!);
+      final text = lines.skip(index + 1).join('\n').trim();
+      if (start == null || end == null || end <= start || text.isEmpty) continue;
+      cues.add(_SubtitleCue(start, end, text));
+    }
+    cues.sort((a, b) => a.start.compareTo(b.start));
+    return cues;
+  }
+
+  Duration? _parseSubtitleTime(String value) {
+    final parts = value.replaceAll(',', '.').split(':');
+    if (parts.length != 3) return null;
+    final seconds = parts[2].split('.');
+    if (seconds.length != 2) return null;
+    final hours = int.tryParse(parts[0]);
+    final minutes = int.tryParse(parts[1]);
+    final wholeSeconds = int.tryParse(seconds[0]);
+    final milliseconds = int.tryParse(seconds[1]);
+    if ([hours, minutes, wholeSeconds, milliseconds].any((part) => part == null)) {
+      return null;
+    }
+    return Duration(
+      hours: hours!,
+      minutes: minutes!,
+      seconds: wholeSeconds!,
+      milliseconds: milliseconds!,
+    );
+  }
+
+  _SubtitleCue? _subtitleAt(Duration position) {
+    for (final cue in _subtitles) {
+      if (position >= cue.start && position < cue.end) return cue;
+    }
+    return null;
+  }
+
+  Future<void> _enterPictureInPicture() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final entered = await _pipChannel.invokeMethod<bool>(
+        'enterPictureInPicture',
+        {'width': 16, 'height': 9},
+      );
+      if (entered != true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Picture-in-picture is not available on this device.')),
+        );
+      }
+    } on PlatformException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not enter picture-in-picture: ${error.message ?? error.code}')),
+        );
+      }
+    }
+  }
 
   Future<void> _seekVideo(int seconds) async {
     final controller = _video;
@@ -235,4 +395,11 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
   );
 
   String _time(Duration value) => '${value.inMinutes.remainder(60).toString().padLeft(2, '0')}:${value.inSeconds.remainder(60).toString().padLeft(2, '0')}';
+}
+
+class _SubtitleCue {
+  const _SubtitleCue(this.start, this.end, this.text);
+  final Duration start;
+  final Duration end;
+  final String text;
 }
