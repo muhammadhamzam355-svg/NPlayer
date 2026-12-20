@@ -242,7 +242,7 @@ class DownloadManager {
         status: DownloadStatus.completed,
         clearError: true,
       );
-      await _registerCompletedFile(file);
+      await _registerCompletedFile(file, displayName: current.fileName);
       await _persist();
       _emit();
     } catch (error) {
@@ -303,6 +303,8 @@ class DownloadManager {
     if (deleteFile) {
       final file = File(item.filePath);
       if (await file.exists()) await file.delete();
+      final library = await LibraryStore.create();
+      await library.remove(item.filePath);
     }
     _items.remove(id);
     await _persist();
@@ -317,6 +319,8 @@ class DownloadManager {
       if (deleteFiles) {
         final file = File(item.filePath);
         if (await file.exists()) await file.delete();
+        final library = await LibraryStore.create();
+        await library.remove(item.filePath);
       }
       _items.remove(item.id);
     }
@@ -324,7 +328,7 @@ class DownloadManager {
     _emit();
   }
 
-  Future<void> _registerCompletedFile(File file) async {
+  Future<void> _registerCompletedFile(File file, {String? displayName}) async {
     try {
       final stat = await file.stat();
       if (stat.type != FileSystemEntityType.file || stat.size <= 0) return;
@@ -353,7 +357,7 @@ class DownloadManager {
       await store.addAll([
         LibraryEntry(
           path: file.path,
-          name: name,
+          name: displayName ?? name,
           size: stat.size,
           extension: extension,
           addedAt: DateTime.now(),
