@@ -25,6 +25,8 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
   late final AudioPlayer _player = NPlayerAudioHandler.instance.player;
   Object? _error;
   bool _ready = false;
+  List<String> _paths = const [];
+  List<String> _titles = const [];
 
   @override
   void initState() {
@@ -44,7 +46,11 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
       }
       await NPlayerAudioHandler.instance.playPlaylist(files, widget.title, titles: titles);
       if (!mounted) return;
-      setState(() => _ready = true);
+      setState(() {
+        _paths = files;
+        _titles = titles;
+        _ready = true;
+      });
     } catch (error) {
       if (mounted) setState(() => _error = error);
     }
@@ -78,10 +84,10 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
                   stream: _player.currentIndexStream,
                   builder: (context, indexSnapshot) {
                     final index = indexSnapshot.data ?? 0;
-                    final currentIndex = index.clamp(0, widget.paths.length - 1).toInt();
-                    final current = widget.paths[currentIndex];
-                    final currentTitle = currentIndex < widget.titles.length
-                        ? widget.titles[currentIndex]
+                    final currentIndex = index.clamp(0, _paths.length - 1).toInt();
+                    final current = _paths[currentIndex];
+                    final currentTitle = currentIndex < _titles.length
+                        ? _titles[currentIndex]
                         : _name(current);
                     return Padding(
                       padding: const EdgeInsets.all(24),
@@ -192,7 +198,7 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
                           const Divider(height: 32),
                           Expanded(
                             child: ListView.builder(
-                              itemCount: widget.paths.length,
+                              itemCount: _paths.length,
                               itemBuilder: (context, itemIndex) => ListTile(
                                 leading: Icon(
                                   itemIndex == index
@@ -200,13 +206,12 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
                                       : Icons.music_note_rounded,
                                 ),
                                 title: Text(
-                                  itemIndex < widget.titles.length ? widget.titles[itemIndex] : _name(widget.paths[itemIndex]),
+                                  itemIndex < _titles.length ? _titles[itemIndex] : _name(_paths[itemIndex]),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 selected: itemIndex == index,
-                                onTap: () => _player.seek(Duration.zero,
-                                    index: itemIndex),
+                                onTap: () => _player.seek(Duration.zero, index: itemIndex),
                               ),
                             ),
                           ),
