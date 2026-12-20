@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../models/library_entry.dart';
 import '../services/library_store.dart';
+import '../services/playlist_store.dart';
 import 'media_player_screen.dart';
 
 class LibraryPage extends StatefulWidget {
@@ -14,6 +15,7 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   late final Future<LibraryStore> _storeFuture = LibraryStore.create();
+  late final Future<PlaylistStore> _playlistFuture = PlaylistStore.create();
   LibraryStore? _store;
   List<LibraryEntry> _entries = const [];
   String _filter = 'All';
@@ -75,6 +77,83 @@ class _LibraryPageState extends State<LibraryPage> {
     return 'Documents';
   }
 
+  Future<void> _addToPlaylist(LibraryEntry file) async {
+    final playlists = await _playlistFuture;
+    if (!mounted) return;
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const ListTile(title: Text('Add to playlist')),
+          for (final name in playlists.playlists.keys)
+            ListTile(leading: const Icon(Icons.queue_music), title: Text(name), onTap: () => Navigator.pop(sheet, name)),
+          ListTile(leading: const Icon(Icons.add), title: const Text('Create playlist'), onTap: () => Navigator.pop(sheet, '__create__')),
+        ]),
+      ),
+    );
+    if (selected == null) return;
+    var target = selected;
+    if (selected == '__create__') {
+      final controller = TextEditingController();
+      final name = await showDialog<String>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('New playlist'),
+          content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(labelText: 'Playlist name')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, controller.text.trim()), child: const Text('Create')),
+          ],
+        ),
+      );
+      controller.dispose();
+      if (name == null || name.trim().isEmpty) return;
+      try {
+        await playlists.createPlaylist(name);
+        target = name.trim();
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+        return;
+      }
+    }
+    await playlists.add(target, file.path);
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Added to ' + target + '.')));
+  }
+
+  Future<void> _managePlaylists() async {
+    final playlists = await _playlistFuture;
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: SizedBox(height: 420, child: Column(children: [
+          const ListTile(title: Text('Music playlists')),
+          Expanded(
+            child: playlists.playlists.isEmpty
+                ? const Center(child: Text('No playlists yet. Add a music file to create one.'))
+                : ListView(children: [
+                    for (final entry in playlists.playlists.entries)
+                      ListTile(
+                        leading: const Icon(Icons.queue_music),
+                        title: Text(entry.key),
+                        subtitle: Text(entry.value.length.toString() + ' track(s)'),
+                        trailing: IconButton(
+                          tooltip: 'Delete playlist',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () async {
+                            await playlists.delete(entry.key);
+                            if (sheet.mounted) Navigator.pop(sheet);
+                            if (mounted) _managePlaylists();
+                          },
+                        ),
+                      ),
+                  ]),
+          ),
+        ])),
+      ),
+    );
+  }
+
   Future<void> _toggleFavorite(LibraryEntry file) async {
     final store = _store;
     if (store == null) return;
@@ -114,6 +193,7 @@ class _LibraryPageState extends State<LibraryPage> {
             appBar: AppBar(
               title: const Text('Library'),
               actions: [
+                IconButton(onPressed: _managePlaylists, tooltip: 'Music playlists', icon: const Icon(Icons.queue_music)),
                 IconButton(
                   onPressed: _import,
                   tooltip: 'Import media',
@@ -219,6 +299,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                   PopupMenuButton<String>(
                                   onSelected: (action) {
                                     if (action == 'remove') _remove(file);
+                                    if (action == 'playlist') _addToPlaylist(file);
                                     if (action == 'info') {
                                       showDialog<void>(
                                         context: context,
@@ -243,6 +324,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                       value: 'info',
                                       child: Text('File information'),
                                     ),
+                                    if (category == 'Music') PopupMenuItem(value: 'playlist', child: Text('Add to playlist')),
                                     PopupMenuItem(
                                       value: 'remove',
                                       child: Text('Remove from library'),
