@@ -6,14 +6,14 @@ NPlayer is an Android-first Flutter media browser and offline media organizer.
 - Four primary destinations: Browser, Downloads, Library and Settings.
 - WebView browser with HTTP/HTTPS navigation, search, back/forward, reload and loading/error states. The in-browser download action detects direct MP4, M4V, MOV, WebM and OGV files exposed by standard HTML video/source elements and direct video links and sends user-authorized files to the shared download queue.
 - Persistent dark/light theme preference and a dedicated settings screen with saved browser/download preferences and clear-history action.
-- Persistent direct-file download queue with sequential task execution, progress, pause, resume, cancel and removal controls.
+- Persistent direct-file download queue with sequential task execution, progress, pause, resume, cancel and removal controls. URL validation rejects non-HTTP(S) schemes and embedded credentials; resume validates the server's `Content-Range` start offset before appending bytes.
 - On-device yt-dlp integration for public media-page metadata inspection and best-audio downloads, with progress, cancellation and a persistent task history surfaced in Downloads; successful audio files are added to the local Library.
 - yt-dlp task history retains the latest 100 records and marks unfinished tasks as interrupted after an app restart; the wrapper does not expose durable resume for these jobs.
 - Range-based resume when the origin server supports HTTP byte ranges; a server that ignores ranges is handled by restarting the transfer.
 - Download queue is stored locally and interrupted active items restore as paused.
 - Library imports user-selected local media/document files using Android's system file picker and persists the selected file list locally; it does not silently scan private or shared storage.
 - Built-in local audio playback via just_audio and local video playback via video_player, with seeking, skip controls, playback speed, audio shuffle and repeat-one controls. Library items explicitly categorized as Music use the audio engine even when stored in a WebM container.
-- Unit tests for download task serialization/progress and widget tests for navigation/theme.
+- Unit tests for direct URL policies, browser persistence, download task serialization/progress, library storage, yt-dlp task history and widget navigation/theme.
 
 ## Third-party licensing
 - See [third-party notices](docs/THIRD_PARTY_NOTICES.md). The Android yt-dlp backend includes GPL-3.0-licensed youtubedl-android code; review distribution obligations before publishing builds.
