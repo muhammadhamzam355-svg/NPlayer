@@ -207,6 +207,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
     final tab=_BrowserTab(private:private);
     tab.controller=_makeController(tab);
     _tabs.add(tab);_active=_tabs.length-1;
+    if (_desktop) {
+      unawaited(tab.controller.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36'));
+    }
     if(mounted)setState(() {});
     if(url!=null)_navigate(url);
   }
@@ -231,7 +234,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
         leading:Icon(t.private?Icons.visibility_off:Icons.language),
         title:Text(t.url.isEmpty?'New tab':t.url,maxLines:1,overflow:TextOverflow.ellipsis),
         selected:i==_active,
-        onTap:(){setState(()=>_active=i);Navigator.pop(sheet);},
+        onTap:(){setState(()=>_active=i);if(_desktop){_tabs[i].controller.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36');}Navigator.pop(sheet);},
         trailing:IconButton(icon:const Icon(Icons.close),onPressed:(){Navigator.pop(sheet);_closeTab(i);}),
       );})),
       Padding(padding:const EdgeInsets.all(12),child:Row(children:[
@@ -344,7 +347,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
         ]),
         if(page)IconButton(tooltip:'Close tab',onPressed:()=>_closeTab(_active),icon:const Icon(Icons.close)),
       ])),
-      if(_tab.private)const Text('Private tab · history and bookmarks are not saved',style:TextStyle(fontSize:11)),
+      if(_tab.private)const Text('Private tab · history and bookmarks are not saved; site cookies may still be shared by Android WebView',style:TextStyle(fontSize:11)),
       if(_tab.loading)LinearProgressIndicator(value:_tab.progress==0?null:_tab.progress/100),
       Expanded(child:!page?_home():_tab.error==null?WebViewWidget(controller:_web):Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.wifi_off,size:42),const Text('Page could not be loaded'),Text(_tab.error!),FilledButton(onPressed:()=>_navigate(_tab.address.text),child:const Text('Retry'))])))),
     ]);
