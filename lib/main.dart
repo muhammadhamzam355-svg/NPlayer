@@ -9,6 +9,7 @@ import 'screens/library_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/browser_store.dart';
 import 'services/download_manager.dart';
+import 'services/direct_video_policy.dart';
 import 'services/ytdlp_task_store.dart';
 
 const _brand = Color(0xFF8B5CF6);
@@ -260,7 +261,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
       final candidates = decoded.whereType<Map>().map((item) => {
         'url': item['url']?.toString() ?? '',
         'label': item['label']?.toString() ?? 'Video',
-      }).where((item) => item['url']!.isNotEmpty).toList();
+      }).where((item) => DirectVideoPolicy.isSupportedDirectVideoUrl(item['url']!)).toList();
       if (!mounted) return;
       if (candidates.isEmpty) {
         _showMessage('No direct video file was detected on this page. Protected streams and embedded manifests are not supported.');
