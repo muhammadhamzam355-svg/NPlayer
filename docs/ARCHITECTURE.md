@@ -4,9 +4,9 @@ The app is organized around four user-facing areas: Browser, Downloads, Library 
 
 Planned internal layers:
 - Browser: WebView lifecycle, bookmarks, history and private sessions. The page-level media detector only reads direct HTTP(S) video files from standard HTML video/source elements and ordinary anchor links and passes them to the authorized direct-file queue; it does not parse manifests or inspect protected player internals.
-- Downloads: authorized-source adapters, queue state machine, progress, pause/resume and notifications. Direct-file transfers use Dio; supported public media-page metadata/audio tasks are isolated behind `YtDlpService` and the `ytdlp_flutter` Android engine.
+- Downloads: authorized-source adapters, persistent task metadata, progress, pause/resume, retries and notifications. Direct-file transfers use `background_downloader` on Android (WorkManager/native task persistence); the app reconnects to native transfer handles on startup. Supported public media-page metadata/audio tasks are isolated behind `YtDlpService` and the `ytdlp_flutter` Android engine.
 - Media: persistent user-selected library index, folders, playlists, audio/video controllers and external subtitle parsing. Completed direct downloads and yt-dlp audio output are saved in app-private storage and registered in the local library. Playlist playback uses a concatenated audio source with previous/next, shuffle and repeat controls.
-- Platform: scoped storage, user-selected media access, Android Picture-in-Picture through a native method channel and lifecycle integration. Direct-file background download workers/notifications and full MediaStore indexing remain future work.
+- Platform: scoped storage, user-selected media access, Android WorkManager-backed direct downloads and notifications, Android Picture-in-Picture through a native method channel and lifecycle integration. Full MediaStore indexing remains future work.
 - Core: settings, navigation, theming and shared error handling.
 
 ## yt-dlp Android integration
