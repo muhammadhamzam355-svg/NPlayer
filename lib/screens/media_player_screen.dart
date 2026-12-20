@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -194,7 +195,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
       if (result == null || result.files.isEmpty) return;
       final selected = result.files.single;
       final source = selected.bytes != null
-          ? String.fromCharCodes(selected.bytes!)
+          ? utf8.decode(selected.bytes!)
           : selected.path == null
               ? ''
               : await File(selected.path!).readAsString();
@@ -225,7 +226,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
     final blocks = normalized.split(RegExp(r'\n\s*\n'));
     final cues = <_SubtitleCue>[];
     final timing = RegExp(
-      r'(\d{1,2}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{3})',
+      r'((?:\d{1,2}:)?\d{2}:\d{2}[,.]\d{3})\s*-->\s*((?:\d{1,2}:)?\d{2}:\d{2}[,.]\d{3})',
     );
     for (final block in blocks) {
       final lines = block.split('\n');
@@ -245,11 +246,11 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
 
   Duration? _parseSubtitleTime(String value) {
     final parts = value.replaceAll(',', '.').split(':');
-    if (parts.length != 3) return null;
-    final seconds = parts[2].split('.');
+    if (parts.length != 2 && parts.length != 3) return null;
+    final seconds = parts.last.split('.');
     if (seconds.length != 2) return null;
-    final hours = int.tryParse(parts[0]);
-    final minutes = int.tryParse(parts[1]);
+    final hours = parts.length == 3 ? int.tryParse(parts[0]) : 0;
+    final minutes = int.tryParse(parts[parts.length - 2]);
     final wholeSeconds = int.tryParse(seconds[0]);
     final milliseconds = int.tryParse(seconds[1]);
     if ([hours, minutes, wholeSeconds, milliseconds].any((part) => part == null)) {
@@ -272,6 +273,13 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
 
   Future<void> _enterPictureInPicture() async {
     if (!Platform.isAndroid) return;
+    final controller = _video;
+    if (controller == null || !controller.value.isPlaying) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Start video playback before entering picture-in-picture.')),
+      );
+      return;
+    }
     try {
       final entered = await _pipChannel.invokeMethod<bool>(
         'enterPictureInPicture',
