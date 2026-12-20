@@ -2,6 +2,13 @@
 
 NPlayer includes the following third-party components. Their licenses and notices must be preserved in source and binary distributions.
 
+## audio_service
+
+- Package: `audio_service` 0.18.19
+- License: MIT.
+- Purpose: Android background media session, notification, lock-screen and headset controls.
+- Upstream package page: https://pub.dev/packages/audio_service
+
 ## background_downloader
 
 - Package: `background_downloader` 9.8.1
