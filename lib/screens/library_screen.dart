@@ -517,6 +517,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                               path: file.path,
                                               title: file.name,
                                               forceAudio: category == 'Music',
+                                              forceVideo: category == 'Videos',
                                             ),
                                           ),
                                         )
