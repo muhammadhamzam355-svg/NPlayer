@@ -293,10 +293,24 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 
   Future<void> _playPlaylist(String name, List<String> paths) async {
-    final audioPaths = paths.where((path) {
-      final extension = path.split('.').last.toLowerCase();
-      return _audio.contains(extension) && File(path).existsSync();
-    }).toList();
+    final audioPaths = <String>[];
+    final titles = <String>[];
+    for (final path in paths) {
+      LibraryEntry? match;
+      for (final entry in _entries) {
+        if (entry.path == path) {
+          match = entry;
+          break;
+        }
+      }
+      final extension = match?.extension ??
+          (path.contains('.') ? path.split('.').last.toLowerCase() : '');
+      final available = path.startsWith('content://') || File(path).existsSync();
+      if (_audio.contains(extension) && available) {
+        audioPaths.add(path);
+        titles.add(match?.name ?? path.split(Platform.pathSeparator).last);
+      }
+    }
     if (audioPaths.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -307,7 +321,11 @@ class _LibraryPageState extends State<LibraryPage> {
     }
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => PlaylistPlayerScreen(title: name, paths: audioPaths),
+        builder: (_) => PlaylistPlayerScreen(
+          title: name,
+          paths: audioPaths,
+          titles: titles,
+        ),
       ),
     );
   }
