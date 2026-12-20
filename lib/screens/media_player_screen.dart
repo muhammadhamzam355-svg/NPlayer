@@ -17,10 +17,12 @@ class MediaPlayerScreen extends StatefulWidget {
     required this.path,
     required this.title,
     this.forceAudio = false,
+    this.forceVideo = false,
   });
   final String path;
   final String title;
   final bool forceAudio;
+  final bool forceVideo;
 
   @override
   State<MediaPlayerScreen> createState() => _MediaPlayerScreenState();
@@ -52,7 +54,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
         await handler.playFile(widget.path, widget.title);
         if (!mounted) return;
         setState(() {});
-      } else if (_videoExtensions.contains(extension)) {
+      } else if (widget.forceVideo || _videoExtensions.contains(extension)) {
         await NPlayerAudioHandler.instance.pause();
         _isVideo = true;
         final options = const VideoPlayerOptions(allowBackgroundPlayback: true);
