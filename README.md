@@ -4,7 +4,7 @@ NPlayer is an Android-first Flutter media browser and offline media organizer.
 
 ## Current implementation
 - Four primary destinations: Browser, Downloads, Library and Settings.
-- WebView browser with HTTP/HTTPS navigation, search, back/forward, reload and loading/error states.
+- WebView browser with HTTP/HTTPS navigation, search, back/forward, reload and loading/error states. The in-browser download action detects direct MP4, M4V, MOV, WebM and OGV files exposed by standard HTML video elements and sends user-authorized files to the shared download queue.
 - Persistent dark/light theme preference and a dedicated settings screen with saved browser/download preferences and clear-history action.
 - Persistent direct-file download queue with sequential task execution, progress, pause, resume, cancel and removal controls.
 - On-device yt-dlp integration for public media-page metadata inspection and best-audio downloads, with progress, cancellation and a persistent task history surfaced in Downloads; successful audio files are added to the local Library.
@@ -19,7 +19,7 @@ NPlayer is an Android-first Flutter media browser and offline media organizer.
 - See [third-party notices](docs/THIRD_PARTY_NOTICES.md). The Android yt-dlp backend includes GPL-3.0-licensed youtubedl-android code; review distribution obligations before publishing builds.
 
 ## Important limitations
-- Direct-file downloads require user confirmation of permission. yt-dlp is limited to content the user owns or is explicitly permitted to save; the app does not provide cookie import, login automation, DRM bypass, paywall bypass or access-control circumvention.
+- Direct-file and in-browser video downloads require the user to confirm they own the media or the site explicitly permits saving. In-browser detection only reads direct video URLs exposed by standard HTML video/source elements; it does not extract HLS/DASH manifests, blob URLs or protected player streams. yt-dlp is limited to content the user owns or is explicitly permitted to save; the app does not provide cookie import, login automation, DRM bypass, paywall bypass or access-control circumvention.
 - Download execution is currently foreground-only. Android WorkManager/background execution, notifications, robust retry scheduling and process-death transfer recovery are not implemented. Queued downloads run sequentially while the app process is active.
 - Library selection is user-initiated and the selected-path index persists locally. Full MediaStore indexing, playlists, artwork scanning, metadata extraction and automatic detection of moved/deleted files remain to be implemented.
 - Audio/video playback is local-file playback with basic seeking and speed controls. Background audio service, lock-screen controls, subtitles, multi-audio track selection, PiP and advanced hardware decoder controls remain to be implemented.
