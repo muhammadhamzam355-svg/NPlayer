@@ -141,7 +141,7 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
                                 children: [
                                   IconButton(
                                     tooltip: 'Shuffle',
-                                    onPressed: () => _player.setShuffleModeEnabled(
+                                    onPressed: () => NPlayerAudioHandler.instance.setShuffleEnabled(
                                       !_player.shuffleModeEnabled,
                                     ),
                                     icon: const Icon(Icons.shuffle),
@@ -171,7 +171,7 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
                                   ),
                                   IconButton(
                                     tooltip: 'Repeat playlist',
-                                    onPressed: () => _player.setLoopMode(
+                                    onPressed: () => NPlayerAudioHandler.instance.setLoopMode(
                                       _player.loopMode == LoopMode.all
                                           ? LoopMode.off
                                           : LoopMode.all,
