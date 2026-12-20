@@ -54,10 +54,29 @@ class DownloadManager {
   }
 
   Future<void> _reconnectNativeTasks() async {
+    final records = await FileDownloader().database.allRecords();
+    final recordsById = {for (final record in records) record.taskId: record};
     for (final item in items) {
       if (item.status == DownloadStatus.completed ||
           item.status == DownloadStatus.failed ||
           item.status == DownloadStatus.cancelled) {
+        continue;
+      }
+      final record = recordsById[item.id];
+      if (record != null && record.status.isFinalState &&
+          record.status != TaskStatus.complete) {
+        _items[item.id] = item.copyWith(
+          status: record.status == TaskStatus.canceled
+              ? DownloadStatus.cancelled
+              : DownloadStatus.failed,
+          error: record.status == TaskStatus.notFound
+              ? 'The source file was not found (HTTP 404).'
+              : record.status == TaskStatus.failed
+                  ? 'The background transfer failed.'
+                  : null,
+        );
+        await _persist();
+        _emit();
         continue;
       }
       try {
