@@ -3,6 +3,10 @@ import 'package:just_audio/just_audio.dart';
 
 class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
   NPlayerAudioHandler() {
+    equalizer = AndroidEqualizer();
+    player = AudioPlayer(
+      audioPipeline: AudioPipeline(androidAudioEffects: [equalizer]),
+    );
     player.playbackEventStream.listen(
       _broadcastPlaybackState,
       onError: (Object error, StackTrace stackTrace) {
@@ -41,7 +45,8 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
         ),
       );
 
-  final AudioPlayer player = AudioPlayer();
+  late final AndroidEqualizer equalizer;
+  late final AudioPlayer player;
   AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.none;
   AudioServiceShuffleMode _shuffleMode = AudioServiceShuffleMode.none;
 
@@ -162,6 +167,9 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
 
   @override
   Future<void> setSpeed(double speed) => player.setSpeed(speed);
+
+  Future<void> setEqualizerEnabled(bool enabled) =>
+      equalizer.setEnabled(enabled);
 
   Future<void> setLoopMode(LoopMode mode) async {
     _repeatMode = switch (mode) {
