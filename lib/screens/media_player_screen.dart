@@ -55,10 +55,10 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
       } else if (_videoExtensions.contains(extension)) {
         await NPlayerAudioHandler.instance.pause();
         _isVideo = true;
-        final controller = VideoPlayerController.file(
-          File(widget.path),
-          videoPlayerOptions: const VideoPlayerOptions(allowBackgroundPlayback: true),
-        );
+        final options = const VideoPlayerOptions(allowBackgroundPlayback: true);
+        final controller = widget.path.startsWith('content://')
+            ? VideoPlayerController.contentUri(Uri.parse(widget.path), videoPlayerOptions: options)
+            : VideoPlayerController.file(File(widget.path), videoPlayerOptions: options);
         _video = controller;
         controller.addListener(_onVideoChanged);
         await controller.initialize();
