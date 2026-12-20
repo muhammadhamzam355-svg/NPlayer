@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:ytdlp_flutter/ytdlp_flutter.dart';
 
 import '../models/library_entry.dart';
+import '../models/ytdlp_task.dart';
 import '../services/library_store.dart';
 import '../services/yt_dlp_service.dart';
+import '../services/ytdlp_task_store.dart';
 
 class YtDlpScreen extends StatefulWidget {
   const YtDlpScreen({super.key});
@@ -80,6 +82,15 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
       _error = null;
       _savedPath = null;
     });
+    final history = await YtDlpTaskStore.create();
+    final taskTitle = _info?.title ?? 'yt-dlp audio download';
+    await history.save(YtDlpTask(
+      id: _taskId,
+      url: _url.text.trim(),
+      title: taskTitle,
+      status: 'downloading',
+      createdAt: DateTime.now(),
+    ));
     try {
       final path = await _service.downloadAudio(
         rawUrl: _url.text,
@@ -112,8 +123,25 @@ class _YtDlpScreenState extends State<YtDlpScreen> {
           kind: 'Music',
         ),
       ]);
+      await history.save(YtDlpTask(
+        id: _taskId,
+        url: _url.text.trim(),
+        title: taskTitle,
+        status: 'completed',
+        createdAt: DateTime.now(),
+        filePath: path,
+      ));
       if (mounted) setState(() => _savedPath = path);
     } catch (error) {
+      final cancelled = error is YtdlpCancelledException;
+      await history.save(YtDlpTask(
+        id: _taskId,
+        url: _url.text.trim(),
+        title: taskTitle,
+        status: cancelled ? 'cancelled' : 'failed',
+        createdAt: DateTime.now(),
+        error: _friendlyError(error),
+      ));
       if (mounted) setState(() => _error = _friendlyError(error));
     } finally {
       if (mounted) setState(() => _downloading = false);
