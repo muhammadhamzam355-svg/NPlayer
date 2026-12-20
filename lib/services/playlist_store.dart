@@ -9,8 +9,8 @@ class PlaylistStore {
   final SharedPreferences _preferences;
   final Map<String, List<String>> _playlists;
 
-  Map<String, List<String>> get playlists => Map.unmodifiable(
-        _playlists.map((key, value) => MapEntry(key, List.unmodifiable(value))),
+  Map<String, List<String>> get playlists => Map<String, List<String>>.unmodifiable(
+        _playlists.map((key, value) => MapEntry(key, List<String>.unmodifiable(value))),
       );
 
   static Future<PlaylistStore> create() async {
