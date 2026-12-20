@@ -38,14 +38,16 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
         _video = controller;
         await controller.initialize();
         await controller.setLooping(false);
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        setState(() {});
         await controller.play();
       } else if (_audioExtensions.contains(extension)) {
         final player = AudioPlayer();
         _audio = player;
         await player.setFilePath(widget.path);
+        if (!mounted) return;
+        setState(() {});
         unawaited(player.play());
-        if (mounted) setState(() {});
       } else {
         throw UnsupportedError('This file type is not supported by the built-in player.');
       }
@@ -136,9 +138,45 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
           builder: (context, snapshot) {
             final playing = snapshot.data?.playing ?? false;
             return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              IconButton(onPressed: () => _audio!.seek(Duration.zero), icon: const Icon(Icons.replay)),
+              StreamBuilder<bool>(
+                stream: _audio!.shuffleModeEnabledStream,
+                builder: (context, shuffleSnapshot) {
+                  final enabled = shuffleSnapshot.data ?? false;
+                  return IconButton(
+                    tooltip: enabled ? 'Disable shuffle' : 'Enable shuffle',
+                    onPressed: () => _audio!.setShuffleModeEnabled(!enabled),
+                    color: enabled ? Theme.of(context).colorScheme.primary : null,
+                    icon: const Icon(Icons.shuffle),
+                  );
+                },
+              ),
+              IconButton(
+                tooltip: 'Back 10 seconds',
+                onPressed: () => _audio!.seek(Duration(
+                  milliseconds: (_audio!.position.inMilliseconds - 10000).clamp(0, duration.inMilliseconds),
+                )),
+                icon: const Icon(Icons.replay_10),
+              ),
               IconButton(iconSize: 64, onPressed: () => playing ? _audio!.pause() : _audio!.play(), icon: Icon(playing ? Icons.pause_circle : Icons.play_circle)),
-              IconButton(onPressed: () => _audio!.seek(duration), icon: const Icon(Icons.skip_next)),
+              IconButton(
+                tooltip: 'Forward 10 seconds',
+                onPressed: () => _audio!.seek(Duration(
+                  milliseconds: (_audio!.position.inMilliseconds + 10000).clamp(0, duration.inMilliseconds),
+                )),
+                icon: const Icon(Icons.forward_10),
+              ),
+              StreamBuilder<LoopMode>(
+                stream: _audio!.loopModeStream,
+                builder: (context, loopSnapshot) {
+                  final enabled = loopSnapshot.data == LoopMode.one;
+                  return IconButton(
+                    tooltip: enabled ? 'Disable repeat one' : 'Repeat current track',
+                    onPressed: () => _audio!.setLoopMode(enabled ? LoopMode.off : LoopMode.one),
+                    color: enabled ? Theme.of(context).colorScheme.primary : null,
+                    icon: const Icon(Icons.repeat_one),
+                  );
+                },
+              ),
               PopupMenuButton<double>(
                 tooltip: 'Playback speed',
                 onSelected: (speed) => _audio!.setSpeed(speed),
