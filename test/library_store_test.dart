@@ -63,6 +63,31 @@ void main() {
     expect((await LibraryStore.create()).entries.single.favorite, isTrue);
   });
 
+  test('re-indexing a media item preserves its favorite flag', () async {
+    final store = await LibraryStore.create();
+    final entry = LibraryEntry(
+      path: '/media/favorite.mp3',
+      name: 'favorite.mp3',
+      size: 100,
+      extension: 'mp3',
+      addedAt: DateTime.utc(2026),
+      favorite: true,
+    );
+    await store.addAll([entry]);
+    await store.addAll([
+      LibraryEntry(
+        path: entry.path,
+        name: entry.name,
+        size: 120,
+        extension: entry.extension,
+        addedAt: DateTime.utc(2026, 12),
+      ),
+    ]);
+    final restored = await LibraryStore.create();
+    expect(restored.entries.single.favorite, isTrue);
+    expect(restored.entries.single.size, 120);
+  });
+
   test('remove and clear update persisted library state', () async {
     final store = await LibraryStore.create();
     await store.addAll([

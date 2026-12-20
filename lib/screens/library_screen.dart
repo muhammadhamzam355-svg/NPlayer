@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../models/library_entry.dart';
 import '../services/library_store.dart';
 import '../services/playlist_store.dart';
+import '../services/media_store_scanner.dart';
 import 'media_player_screen.dart';
+import 'playlist_player_screen.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
@@ -30,6 +34,84 @@ class _LibraryPageState extends State<LibraryPage> {
   @override
   void dispose() {
     super.dispose();
+  }
+
+  Future<void> _scanDevice() async {
+    try {
+      final store = _store;
+      if (store == null) return;
+      final scanned = await MediaStoreScanner.scan();
+      await store.addAll(scanned);
+      if (!mounted) return;
+      setState(() => _entries = store.entries);
+      _message(
+        scanned.isEmpty
+            ? 'No accessible media was found on this device.'
+            : 'Indexed ${scanned.length} device media items.',
+      );
+    } catch (error) {
+      if (mounted) _message('Device media scan failed: $error');
+    }
+  }
+
+  Future<void> _scanFolder() async {
+    try {
+      final selectedPath = await FilePicker.platform.getDirectoryPath(
+        dialogTitle: 'Choose a media folder to scan',
+      );
+      if (selectedPath == null || !mounted) return;
+      final root = Directory(selectedPath);
+      if (!await root.exists()) {
+        throw FileSystemException('The selected folder is not accessible.', selectedPath);
+      }
+      final store = _store;
+      if (store == null) return;
+      final entries = <LibraryEntry>[];
+      var truncated = false;
+      await for (final entity in root.list(recursive: true, followLinks: false)) {
+        if (entity is! File) continue;
+        final extension = entity.path.split('.').last.toLowerCase();
+        if (!_video.contains(extension) &&
+            !_audio.contains(extension) &&
+            !_images.contains(extension) &&
+            !_docs.contains(extension)) {
+          continue;
+        }
+        final stat = await entity.stat();
+        if (stat.type != FileSystemEntityType.file) continue;
+        final kind = _video.contains(extension)
+            ? 'Videos'
+            : _audio.contains(extension)
+                ? 'Music'
+                : _images.contains(extension)
+                    ? 'Images'
+                    : 'Documents';
+        entries.add(
+          LibraryEntry(
+            path: entity.path,
+            name: entity.uri.pathSegments.last,
+            size: stat.size,
+            extension: extension,
+            addedAt: DateTime.now(),
+            kind: kind,
+          ),
+        );
+        if (entries.length >= 5000) {
+          truncated = true;
+          break;
+        }
+      }
+      await store.addAll(entries);
+      if (!mounted) return;
+      _message(
+        entries.isEmpty
+            ? 'No supported media found in that folder.'
+            : 'Scanned ${entries.length} media files${truncated ? ' (first 5,000)' : ''}.',
+      );
+      if (mounted) setState(() => _entries = store.entries);
+    } catch (error) {
+      if (mounted) _message('Folder scan failed: $error');
+    }
   }
 
   Future<void> _import() async {
@@ -137,19 +219,113 @@ class _LibraryPageState extends State<LibraryPage> {
                         leading: const Icon(Icons.queue_music),
                         title: Text(entry.key),
                         subtitle: Text(entry.value.length.toString() + ' track(s)'),
-                        trailing: IconButton(
-                          tooltip: 'Delete playlist',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () async {
-                            await playlists.delete(entry.key);
-                            if (sheet.mounted) Navigator.pop(sheet);
-                            if (mounted) await _managePlaylists();
+                        onTap: () => _playPlaylist(entry.key, entry.value),
+                        trailing: PopupMenuButton<String>(
+                          tooltip: 'Playlist options',
+                          onSelected: (action) async {
+                            if (action == 'tracks') {
+                              await _managePlaylistTracks(entry.key);
+                            } else if (action == 'delete') {
+                              await playlists.delete(entry.key);
+                              if (sheet.mounted) Navigator.pop(sheet);
+                              if (mounted) await _managePlaylists();
+                            }
                           },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(value: 'tracks', child: Text('Manage tracks')),
+                            PopupMenuItem(value: 'delete', child: Text('Delete playlist')),
+                          ],
                         ),
                       ),
                   ]),
           ),
         ])),
+      ),
+    );
+  }
+
+  Future<void> _managePlaylistTracks(String name) async {
+    final playlists = await _playlistFuture;
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (sheet) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          final tracks = playlists.playlists[name] ?? const <String>[];
+          return SafeArea(
+            child: SizedBox(
+              height: 420,
+              child: Column(
+                children: [
+                  ListTile(title: Text(name), subtitle: const Text('Manage playlist tracks')),
+                  Expanded(
+                    child: tracks.isEmpty
+                        ? const Center(child: Text('This playlist is empty.'))
+                        : ListView(
+                            children: [
+                              for (final path in tracks)
+                                ListTile(
+                                  leading: const Icon(Icons.music_note),
+                                  title: Text(
+                                    path.split(Platform.pathSeparator).last,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  trailing: IconButton(
+                                    tooltip: 'Remove track',
+                                    icon: const Icon(Icons.remove_circle_outline),
+                                    onPressed: () async {
+                                      await playlists.remove(name, path);
+                                      setSheetState(() {});
+                                    },
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Future<void> _playPlaylist(String name, List<String> paths) async {
+    final audioPaths = <String>[];
+    final titles = <String>[];
+    for (final path in paths) {
+      LibraryEntry? match;
+      for (final entry in _entries) {
+        if (entry.path == path) {
+          match = entry;
+          break;
+        }
+      }
+      final extension = match?.extension ??
+          (path.contains('.') ? path.split('.').last.toLowerCase() : '');
+      final available = path.startsWith('content://') || File(path).existsSync();
+      if (_audio.contains(extension) && available) {
+        audioPaths.add(path);
+        titles.add(match?.name ?? path.split(Platform.pathSeparator).last);
+      }
+    }
+    if (audioPaths.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This playlist has no available audio tracks.')),
+        );
+      }
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PlaylistPlayerScreen(
+          title: name,
+          paths: audioPaths,
+          titles: titles,
+        ),
       ),
     );
   }
@@ -194,6 +370,8 @@ class _LibraryPageState extends State<LibraryPage> {
               title: const Text('Library'),
               actions: [
                 IconButton(onPressed: _managePlaylists, tooltip: 'Music playlists', icon: const Icon(Icons.queue_music)),
+                IconButton(onPressed: _scanDevice, tooltip: 'Scan device media', icon: const Icon(Icons.perm_media_outlined)),
+                IconButton(onPressed: _scanFolder, tooltip: 'Scan selected folder', icon: const Icon(Icons.folder_open)),
                 IconButton(
                   onPressed: _import,
                   tooltip: 'Import media',
@@ -339,6 +517,7 @@ class _LibraryPageState extends State<LibraryPage> {
                                               path: file.path,
                                               title: file.name,
                                               forceAudio: category == 'Music',
+                                              forceVideo: category == 'Videos',
                                             ),
                                           ),
                                         )
@@ -360,6 +539,13 @@ class _LibraryPageState extends State<LibraryPage> {
           );
         },
       );
+
+  void _message(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   Widget _emptyState(String title, String detail) => Center(
         child: Padding(

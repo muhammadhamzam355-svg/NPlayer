@@ -8,9 +8,11 @@ import 'screens/downloads_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/browser_store.dart';
+import 'services/background_download_runtime.dart';
 import 'services/download_manager.dart';
 import 'services/direct_video_policy.dart';
 import 'services/ytdlp_task_store.dart';
+import 'services/nplayer_audio_handler.dart';
 
 const _brand = Color(0xFF8B5CF6);
 const _background = Color(0xFF090A13);
@@ -18,6 +20,12 @@ const _background = Color(0xFF090A13);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await SharedPreferences.getInstance();
+  await NPlayerAudioHandler.initialize();
+  try {
+    await BackgroundDownloadRuntime.initialize();
+  } catch (_) {
+    // The app can still start if the optional background engine is unavailable.
+  }
   try {
     await YtDlpTaskStore.recoverInterruptedTasks();
   } catch (_) {
@@ -109,20 +117,52 @@ class NovaShell extends StatefulWidget {
 
 class _NovaShellState extends State<NovaShell> {
   int _selected = 0;
+  final List<Widget?> _pages = List<Widget?>.filled(4, null);
+
+  @override
+  void initState() {
+    super.initState();
+    _pages[0] = _createPage(0);
+  }
+
+  Widget _createPage(int index) {
+    switch (index) {
+      case 0:
+        return widget.enableBrowser
+            ? const BrowserScreen()
+            : const Center(child: Text('Browser test placeholder'));
+      case 1:
+        return const DownloadsPage();
+      case 2:
+        return const LibraryPage();
+      case 3:
+        return SettingsScreen(
+          isDark: widget.isDark,
+          onThemeChanged: widget.onThemeChanged,
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final pages = <Widget>[
-      widget.enableBrowser ? const BrowserScreen() : const Center(child: Text('Browser test placeholder')),
-      const DownloadsPage(),
-      const LibraryPage(),
-      SettingsScreen(isDark: widget.isDark, onThemeChanged: widget.onThemeChanged),
-    ];
+    final children = List<Widget>.generate(
+      _pages.length,
+      (index) => _pages[index] ?? const SizedBox.shrink(),
+    );
     return Scaffold(
-      body: SafeArea(child: IndexedStack(index: _selected, children: pages)),
+      body: SafeArea(
+        child: IndexedStack(index: _selected, children: children),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selected,
-        onDestinationSelected: (index) => setState(() => _selected = index),
+        onDestinationSelected: (index) {
+          setState(() {
+            _selected = index;
+            _pages[index] ??= _createPage(index);
+          });
+        },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.language_rounded), label: 'Browser'),
           NavigationDestination(icon: Icon(Icons.download_rounded), label: 'Downloads'),

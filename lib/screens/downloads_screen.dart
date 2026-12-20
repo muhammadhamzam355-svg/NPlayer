@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 
@@ -7,6 +8,7 @@ import '../models/ytdlp_task.dart';
 import '../services/download_manager.dart';
 import '../services/ytdlp_task_store.dart';
 import 'yt_dlp_screen.dart';
+import 'media_player_screen.dart';
 
 class DownloadsPage extends StatefulWidget {
   const DownloadsPage({super.key});
@@ -138,6 +140,17 @@ class _DownloadsPageState extends State<DownloadsPage> {
             appBar: AppBar(
               title: const Text('Downloads'),
               actions: [
+                PopupMenuButton<String>(
+                  tooltip: 'Download list options',
+                  onSelected: (value) async {
+                    if (value == 'clear') await manager.clearCompleted();
+                    if (value == 'delete') await manager.clearCompleted(deleteFiles: true);
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'clear', child: Text('Remove completed from list')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete completed files')),
+                  ],
+                ),
                 IconButton(
                   onPressed: _openYtDlp,
                   icon: const Icon(Icons.graphic_eq_rounded),
@@ -163,10 +176,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
                   child: Row(children: [
                     for (final label in [
                       'All',
+                      'Queued',
                       'Downloading',
                       'Paused',
                       'Completed',
                       'Failed',
+                      'Cancelled',
                     ])
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
@@ -207,6 +222,34 @@ class _DownloadsPageState extends State<DownloadsPage> {
         },
       );
 
+  bool _isPlayable(String name) {
+    final extension = name.contains('.') ? name.split('.').last.toLowerCase() : '';
+    return {
+      'mp4', 'm4v', 'mov', 'webm', 'mkv', '3gp',
+      'mp3', 'm4a', 'aac', 'wav', 'ogg', 'flac', 'opus',
+    }.contains(extension);
+  }
+
+  Future<void> _openCompleted(DownloadItem item) async {
+    final file = File(item.filePath);
+    if (!await file.exists()) {
+      if (mounted) _message('Downloaded file is no longer available.');
+      return;
+    }
+    final extension = item.fileName.split('.').last.toLowerCase();
+    final audio = {'mp3', 'm4a', 'aac', 'wav', 'ogg', 'flac', 'opus'}.contains(extension);
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => MediaPlayerScreen(
+          path: item.filePath,
+          title: item.fileName,
+          forceAudio: audio,
+        ),
+      ),
+    );
+  }
+
   Widget _downloadCard(DownloadManager manager, DownloadItem item) => Card(
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -224,6 +267,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
+                if (item.status == DownloadStatus.completed && _isPlayable(item.fileName))
+                  IconButton(
+                    tooltip: 'Play downloaded file',
+                    icon: const Icon(Icons.play_circle_outline),
+                    onPressed: () => _openCompleted(item),
+                  ),
                 PopupMenuButton<String>(
                   onSelected: (action) {
                     if (action == 'remove') manager.remove(item.id);
@@ -245,14 +294,14 @@ class _DownloadsPageState extends State<DownloadsPage> {
               ]),
               const SizedBox(height: 8),
               LinearProgressIndicator(
-                value: item.totalBytes > 0 ? item.progress : null,
+                value: item.progressFraction ?? (item.totalBytes > 0 ? item.progress : null),
               ),
               const SizedBox(height: 6),
               Row(children: [
                 Expanded(
                   child: Text(
                     '${_size(item.receivedBytes)} / '
-                    '${item.totalBytes > 0 ? _size(item.totalBytes) : 'Unknown'}'
+                    '${item.totalBytes > 0 ? _size(item.totalBytes) : (item.progressFraction == null ? 'Unknown' : '${(item.progress * 100).round()}%')}'
                     ' • ${item.status.name}',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),

@@ -11,6 +11,7 @@ class DownloadItem {
     required this.totalBytes,
     required this.createdAt,
     this.error,
+    this.progressFraction,
   });
 
   final String id;
@@ -22,8 +23,14 @@ class DownloadItem {
   final int totalBytes;
   final DateTime createdAt;
   final String? error;
+  final double? progressFraction;
 
-  double get progress => totalBytes > 0 ? (receivedBytes / totalBytes).clamp(0, 1) : 0;
+  double get progress {
+    final fraction = progressFraction;
+    if (fraction != null) return fraction.clamp(0.0, 1.0).toDouble();
+    if (totalBytes <= 0) return 0.0;
+    return (receivedBytes / totalBytes).clamp(0.0, 1.0).toDouble();
+  }
 
   DownloadItem copyWith({
     DownloadStatus? status,
@@ -31,16 +38,19 @@ class DownloadItem {
     int? totalBytes,
     String? error,
     bool clearError = false,
+    String? filePath,
+    double? progressFraction,
   }) => DownloadItem(
         id: id,
         url: url,
         fileName: fileName,
-        filePath: filePath,
+        filePath: filePath ?? this.filePath,
         status: status ?? this.status,
         receivedBytes: receivedBytes ?? this.receivedBytes,
         totalBytes: totalBytes ?? this.totalBytes,
         createdAt: createdAt,
         error: clearError ? null : error ?? this.error,
+        progressFraction: progressFraction ?? this.progressFraction,
       );
 
   Map<String, Object?> toJson() => {
@@ -53,6 +63,7 @@ class DownloadItem {
         'totalBytes': totalBytes,
         'createdAt': createdAt.toIso8601String(),
         'error': error,
+        'progressFraction': progressFraction,
       };
 
   factory DownloadItem.fromJson(Map<String, dynamic> json) => DownloadItem(
@@ -68,5 +79,6 @@ class DownloadItem {
         totalBytes: (json['totalBytes'] as num?)?.toInt() ?? 0,
         createdAt: DateTime.tryParse(json['createdAt'] as String? ?? '') ?? DateTime.now(),
         error: json['error'] as String?,
+        progressFraction: (json['progressFraction'] as num?)?.toDouble(),
       );
 }

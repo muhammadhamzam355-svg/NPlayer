@@ -36,7 +36,16 @@ class LibraryStore {
     for (final entry in values) {
       final index = _entries.indexWhere((item) => item.path == entry.path);
       if (index >= 0) {
-        _entries[index] = entry;
+        final existing = _entries[index];
+        _entries[index] = LibraryEntry(
+          path: entry.path,
+          name: entry.name,
+          size: entry.size,
+          extension: entry.extension,
+          addedAt: entry.addedAt,
+          kind: entry.kind,
+          favorite: entry.favorite || existing.favorite,
+        );
       } else {
         _entries.add(entry);
       }

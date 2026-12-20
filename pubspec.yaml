@@ -4,7 +4,7 @@ publish_to: "none"
 version: 0.4.0+4
 
 environment:
-  sdk: ">=3.4.0 <4.0.0"
+  sdk: ">=3.13.0 <4.0.0"
 
 dependencies:
   flutter:
@@ -12,11 +12,12 @@ dependencies:
   webview_flutter: ^4.10.0
   shared_preferences: ^2.3.3
   path_provider: ^2.1.5
-  dio: ^5.7.0
   just_audio: ^0.9.42
   video_player: ^2.9.2
   file_picker: ^8.1.7
   ytdlp_flutter: ^0.1.0
+  background_downloader: 9.8.1
+  audio_service: 0.18.19
 
 dev_dependencies:
   flutter_test:
