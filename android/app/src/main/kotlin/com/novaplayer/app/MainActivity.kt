@@ -24,9 +24,9 @@ class MainActivity : AudioServiceActivity() {
     private var pendingMediaScanResult: MethodChannel.Result? = null
     private val mediaScanExecutor = Executors.newSingleThreadExecutor()
 
-    override fun provideFlutterEngine(context: Context): FlutterEngine {
+    override fun provideFlutterEngine(context: Context): FlutterEngine? {
         val engine = super.provideFlutterEngine(context)
-        registerChannels(engine)
+        if (engine != null) registerChannels(engine)
         return engine
     }
 
