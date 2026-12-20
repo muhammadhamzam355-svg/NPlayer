@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -5,6 +7,7 @@ import '../models/library_entry.dart';
 import '../services/library_store.dart';
 import '../services/playlist_store.dart';
 import 'media_player_screen.dart';
+import 'playlist_player_screen.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
@@ -137,6 +140,7 @@ class _LibraryPageState extends State<LibraryPage> {
                         leading: const Icon(Icons.queue_music),
                         title: Text(entry.key),
                         subtitle: Text(entry.value.length.toString() + ' track(s)'),
+                        onTap: () => _playPlaylist(entry.key, entry.value),
                         trailing: IconButton(
                           tooltip: 'Delete playlist',
                           icon: const Icon(Icons.delete_outline),
@@ -150,6 +154,26 @@ class _LibraryPageState extends State<LibraryPage> {
                   ]),
           ),
         ])),
+      ),
+    );
+  }
+
+  Future<void> _playPlaylist(String name, List<String> paths) async {
+    final audioPaths = paths.where((path) {
+      final extension = path.split('.').last.toLowerCase();
+      return _audio.contains(extension) && File(path).existsSync();
+    }).toList();
+    if (audioPaths.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('This playlist has no available audio tracks.')),
+        );
+      }
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PlaylistPlayerScreen(title: name, paths: audioPaths),
       ),
     );
   }
