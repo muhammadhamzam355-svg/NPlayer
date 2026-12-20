@@ -153,7 +153,9 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
               IconButton(
                 tooltip: 'Back 10 seconds',
                 onPressed: () => _audio!.seek(Duration(
-                  milliseconds: (_audio!.position.inMilliseconds - 10000).clamp(0, duration.inMilliseconds),
+                  milliseconds: (_audio!.position.inMilliseconds - 10000)
+                      .clamp(0, duration.inMilliseconds)
+                      .toInt(),
                 )),
                 icon: const Icon(Icons.replay_10),
               ),
@@ -161,7 +163,9 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
               IconButton(
                 tooltip: 'Forward 10 seconds',
                 onPressed: () => _audio!.seek(Duration(
-                  milliseconds: (_audio!.position.inMilliseconds + 10000).clamp(0, duration.inMilliseconds),
+                  milliseconds: (_audio!.position.inMilliseconds + 10000)
+                      .clamp(0, duration.inMilliseconds)
+                      .toInt(),
                 )),
                 icon: const Icon(Icons.forward_10),
               ),
