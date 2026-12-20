@@ -22,9 +22,18 @@ class MainActivity : AudioServiceActivity() {
     private var pendingMediaScanResult: MethodChannel.Result? = null
     private val mediaScanExecutor = Executors.newSingleThreadExecutor()
 
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        val engine = super.provideFlutterEngine(context)
+        registerChannels(engine)
+        return engine
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        registerChannels(flutterEngine)
+    }
 
+    private fun registerChannels(flutterEngine: FlutterEngine) {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, pipChannel)
             .setMethodCallHandler { call, result ->
                 if (call.method != "enterPictureInPicture") {
