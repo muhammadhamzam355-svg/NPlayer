@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,6 +8,7 @@ import 'screens/downloads_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/browser_store.dart';
+import 'services/download_manager.dart';
 import 'services/ytdlp_task_store.dart';
 
 const _brand = Color(0xFF8B5CF6);
@@ -163,6 +165,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   List<String> _bookmarks = const [];
   int _progress = 0;
   String? _error;
+  DownloadManager? _downloadManager;
 
   @override
   void initState() {
@@ -228,7 +231,92 @@ class _BrowserScreenState extends State<BrowserScreen> {
   @override
   void dispose() {
     _address.dispose();
+    _downloadManager?.dispose();
     super.dispose();
+  }
+
+  Future<void> _detectAndDownloadVideo() async {
+    try {
+      final raw = await _web.runJavaScriptReturningResult(r'''JSON.stringify((() => {
+        const allowed = /\\.(mp4|m4v|mov|webm|ogv)(?:$|[?#])/i;
+        const found = new Map();
+        const add = (url, label) => {
+          if (!url || !/^https?:\\/\\//i.test(url) || !allowed.test(url)) return;
+          found.set(url, {url, label: label || document.title || 'Video'});
+        };
+        document.querySelectorAll('video').forEach((video, index) => {
+          add(video.currentSrc || video.src, video.getAttribute('aria-label') || `Video ${index + 1}`);
+          video.querySelectorAll('source[src]').forEach(source => add(source.src, `Video ${index + 1}`));
+        });
+        document.querySelectorAll('video source[src]').forEach((source, index) => add(source.src, `Video source ${index + 1}`));
+        return Array.from(found.values());
+      })())''');
+      dynamic decoded = raw;
+      if (decoded is String) {
+        decoded = jsonDecode(decoded);
+        if (decoded is String) decoded = jsonDecode(decoded);
+      }
+      if (decoded is! List) throw const FormatException('Unexpected media list response.');
+      final candidates = decoded.whereType<Map>().map((item) => {
+        'url': item['url']?.toString() ?? '',
+        'label': item['label']?.toString() ?? 'Video',
+      }).where((item) => item['url']!.isNotEmpty).toList();
+      if (!mounted) return;
+      if (candidates.isEmpty) {
+        _showMessage('No direct video file was detected on this page. Protected streams and embedded manifests are not supported.');
+        return;
+      }
+      final selected = await showModalBottomSheet<Map<String, String>>(
+        context: context,
+        isScrollControlled: true,
+        builder: (sheetContext) {
+          bool authorized = false;
+          String? selectedUrl;
+          return StatefulBuilder(builder: (context, setSheetState) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('Videos found on this page', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 8),
+                const Text('Only direct video files are listed. DRM, HLS/DASH manifests, login-only and restricted streams are not extracted.'),
+                const SizedBox(height: 8),
+                ...candidates.map((candidate) => RadioListTile<String>(
+                  value: candidate['url']!,
+                  groupValue: selectedUrl,
+                  onChanged: (value) => setSheetState(() => selectedUrl = value),
+                  title: Text(candidate['label']!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: Text(candidate['url']!, maxLines: 2, overflow: TextOverflow.ellipsis),
+                )),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: authorized,
+                  onChanged: (value) => setSheetState(() => authorized = value ?? false),
+                  title: const Text('I own this video or the website explicitly permits downloading it.'),
+                  controlAffinity: ListTileControlAffinity.leading,
+                ),
+                SizedBox(width: double.infinity, child: FilledButton(
+                  onPressed: authorized && selectedUrl != null ? () {
+                    final chosen = candidates.firstWhere((item) => item['url'] == selectedUrl);
+                    Navigator.pop(sheetContext, chosen);
+                  } : null,
+                  child: const Text('Add to Downloads'),
+                )),
+              ]),
+            ),
+          ));
+        },
+      );
+      if (selected == null || !mounted) return;
+      final manager = _downloadManager ??= await DownloadManager.create();
+      await manager.enqueue(
+        url: selected['url']!,
+        fileName: null,
+        sourceAllowsDownload: true,
+      );
+      if (mounted) _showMessage('Authorized video added to Downloads.');
+    } catch (error) {
+      if (mounted) _showMessage('Could not detect a downloadable video: $error');
+    }
   }
 
   Future<void> _navigate(String raw) async {
@@ -362,6 +450,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
               ),
             ),
           ),
+          IconButton(tooltip: 'Find permitted video files', onPressed: _detectAndDownloadVideo, icon: const Icon(Icons.download_for_offline_outlined)),
           IconButton(tooltip: 'Bookmark', onPressed: _toggleBookmark, icon: Icon(_bookmarks.contains(_address.text) ? Icons.bookmark : Icons.bookmark_add_outlined)),
           IconButton(tooltip: 'Reload', onPressed: () => _web.reload(), icon: const Icon(Icons.refresh)),
           IconButton(tooltip: 'Close page', onPressed: () => setState(() => _started = false), icon: const Icon(Icons.close)),
