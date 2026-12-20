@@ -168,7 +168,6 @@ class BrowserScreen extends StatefulWidget {
 }
 
 class _BrowserScreenState extends State<BrowserScreen> {
-  final _cookies = WebViewCookieManager();
   final List<_BrowserTab> _tabs = [];
   BrowserStore? _store;
   DownloadManager? _downloadManager;
@@ -216,15 +215,9 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   Future<void> _closeTab(int index) async {
     if(index<0||index>=_tabs.length)return;
-    final wasPrivate=_tabs[index].private;
     _tabs.removeAt(index).dispose();
     if(_tabs.isEmpty){_newTab();}
     else { _active=_active>=_tabs.length?_tabs.length-1:(_active>index?_active-1:_active);if(mounted)setState(() {}); }
-    if(wasPrivate&&!_tabs.any((t)=>t.private)){
-      await _cookies.clearCookies();
-      await _tab.controller.clearCache();
-      await _tab.controller.clearLocalStorage();
-    }
   }
 
   Future<void> _showTabs() async {
