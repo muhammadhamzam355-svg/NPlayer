@@ -149,332 +149,204 @@ class AppHeader extends StatelessWidget {
       );
 }
 
+class _BrowserTab {
+  _BrowserTab({required this.private});
+  final bool private;
+  late WebViewController controller;
+  final address = TextEditingController();
+  String url = '';
+  String? error;
+  bool loading = false;
+  int progress = 0;
+  void dispose() => address.dispose();
+}
+
 class BrowserScreen extends StatefulWidget {
   const BrowserScreen({super.key});
-
   @override
   State<BrowserScreen> createState() => _BrowserScreenState();
 }
 
 class _BrowserScreenState extends State<BrowserScreen> {
-  final _address = TextEditingController();
-  late final WebViewController _web;
-  bool _started = false;
-  bool _loading = false;
+  final _cookies = WebViewCookieManager();
+  final List<_BrowserTab> _tabs = [];
   BrowserStore? _store;
+  DownloadManager? _downloadManager;
   List<String> _history = const [];
   List<String> _bookmarks = const [];
-  int _progress = 0;
-  String? _error;
-  DownloadManager? _downloadManager;
+  int _active = 0;
+  bool _desktop = false;
+  _BrowserTab get _tab => _tabs[_active];
+  WebViewController get _web => _tab.controller;
 
   @override
-  void initState() {
-    super.initState();
-    _loadBrowserStore();
-    _web = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(_background)
-      ..setNavigationDelegate(NavigationDelegate(
-        onProgress: (value) { if (mounted) setState(() => _progress = value); },
-        onPageStarted: (url) { if (!mounted) return; setState(() {
-          _loading = true;
-          _error = null;
-          _address.text = url;
-        }); },
-        onPageFinished: (url) {
-          _store?.addVisit(url).then((_) {
-            if (mounted) setState(() => _history = _store!.history);
-          });
-          if (mounted) setState(() {
-            _loading = false;
-            _progress = 100;
-            _address.text = url;
-          });
-        },
-        onWebResourceError: (error) { if (!mounted) return; setState(() {
-          if (error.isForMainFrame ?? false) {
-            _loading = false;
-            _error = error.description;
-          }
-        }); },
-      ));
-  }
+  void initState() { super.initState(); _loadStore(); _newTab(); }
 
-  Future<void> _loadBrowserStore() async {
+  Future<void> _loadStore() async {
     final store = await BrowserStore.create();
     if (!mounted) return;
-    setState(() {
-      _store = store;
-      _history = store.history;
-      _bookmarks = store.bookmarks;
-    });
+    setState(() { _store=store; _history=store.history; _bookmarks=store.bookmarks; });
   }
 
-  Future<void> _toggleBookmark() async {
-    final url = _address.text.trim();
-    if (_store == null || url.isEmpty) return;
-    await _store!.toggleBookmark(url);
-    if (mounted) setState(() => _bookmarks = _store!.bookmarks);
-    _showMessage(_bookmarks.contains(url) ? 'Bookmark saved.' : 'Bookmark removed.');
+  WebViewController _makeController(_BrowserTab tab) => WebViewController()
+    ..setJavaScriptMode(JavaScriptMode.unrestricted)
+    ..setBackgroundColor(_background)
+    ..setNavigationDelegate(NavigationDelegate(
+      onProgress:(v){if(mounted&&_tabs.contains(tab))setState(()=>tab.progress=v);},
+      onPageStarted:(url){if(mounted&&_tabs.contains(tab))setState(()=>{tab.url=url,tab.address.text=url,tab.loading=true,tab.error=null});},
+      onPageFinished:(url) async {
+        if(!mounted||!_tabs.contains(tab))return;
+        tab.url=url;tab.address.text=url;tab.loading=false;tab.progress=100;
+        if(!tab.private&&_store!=null){await _store!.addVisit(url);if(mounted)setState(()=>_history=_store!.history);}
+        if(mounted)setState(()=>{});
+      },
+      onWebResourceError:(e){if(mounted&&_tabs.contains(tab)&&(e.isForMainFrame??false))setState(()=>{tab.error=e.description,tab.loading=false});},
+    ));
+
+  void _newTab({bool private=false,String? url}) {
+    final tab=_BrowserTab(private:private);
+    tab.controller=_makeController(tab);
+    _tabs.add(tab);_active=_tabs.length-1;
+    if(mounted)setState(()=>{});
+    if(url!=null)_navigate(url);
   }
 
-  Future<void> _showBrowserList(String title, List<String> entries) async {
-    await showModalBottomSheet<void>(context: context, builder: (sheetContext) => SafeArea(child: SizedBox(
-      height: 420,
-      child: Column(children: [
-        ListTile(title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold)), trailing: title == 'History' ? TextButton(onPressed: () async { await _store?.clearHistory(); if (mounted) setState(() => _history = const []); if (sheetContext.mounted) Navigator.pop(sheetContext); }, child: const Text('Clear')) : null),
-        Expanded(child: entries.isEmpty ? const Center(child: Text('Nothing here yet')) : ListView.builder(itemCount: entries.length, itemBuilder: (_, index) => ListTile(leading: const Icon(Icons.language), title: Text(entries[index], maxLines: 1, overflow: TextOverflow.ellipsis), onTap: () { Navigator.pop(sheetContext); _navigate(entries[index]); }))),
-      ]),
-    )));
-  }
-
-  @override
-  void dispose() {
-    _address.dispose();
-    _downloadManager?.dispose();
-    super.dispose();
-  }
-
-  Future<void> _detectAndDownloadVideo() async {
-    try {
-      final raw = await _web.runJavaScriptReturningResult(r'''JSON.stringify((() => {
-        const allowed = /\.(mp4|m4v|mov|webm|ogv)(?:$|[?#])/i;
-        const found = new Map();
-        const add = (url, label) => {
-          if (!url || !/^https?:\/\//i.test(url) || !allowed.test(url)) return;
-          found.set(url, {url, label: label || document.title || 'Video'});
-        };
-        document.querySelectorAll('video').forEach((video, index) => {
-          add(video.currentSrc || video.src, video.getAttribute('aria-label') || `Video ${index + 1}`);
-          video.querySelectorAll('source[src]').forEach(source => add(source.src, `Video ${index + 1}`));
-        });
-        document.querySelectorAll('video source[src]').forEach((source, index) => add(source.src, `Video source ${index + 1}`));
-        document.querySelectorAll('a[href]').forEach((anchor, index) => add(anchor.href, anchor.textContent.trim() || `Video link ${index + 1}`));
-        return Array.from(found.values());
-      })())''');
-      dynamic decoded = raw;
-      if (decoded is String) {
-        decoded = jsonDecode(decoded);
-        if (decoded is String) decoded = jsonDecode(decoded);
-      }
-      if (decoded is! List) throw const FormatException('Unexpected media list response.');
-      final candidates = decoded.whereType<Map>().map((item) => {
-        'url': item['url']?.toString() ?? '',
-        'label': item['label']?.toString() ?? 'Video',
-      }).where((item) => DirectVideoPolicy.isSupportedDirectVideoUrl(item['url']!)).toList();
-      if (!mounted) return;
-      if (candidates.isEmpty) {
-        _showMessage('No direct video file was detected on this page. Protected streams and embedded manifests are not supported.');
-        return;
-      }
-      final selected = await showModalBottomSheet<Map<String, String>>(
-        context: context,
-        isScrollControlled: true,
-        builder: (sheetContext) {
-          bool authorized = false;
-          String? selectedUrl;
-          return StatefulBuilder(builder: (context, setSheetState) => SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Videos found on this page', style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 8),
-                const Text('Only direct video files are listed. DRM, HLS/DASH manifests, login-only and restricted streams are not extracted.'),
-                const SizedBox(height: 8),
-                ...candidates.map((candidate) => RadioListTile<String>(
-                  value: candidate['url']!,
-                  groupValue: selectedUrl,
-                  onChanged: (value) => setSheetState(() => selectedUrl = value),
-                  title: Text(candidate['label']!, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(candidate['url']!, maxLines: 2, overflow: TextOverflow.ellipsis),
-                )),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: authorized,
-                  onChanged: (value) => setSheetState(() => authorized = value ?? false),
-                  title: const Text('I own this video or the website explicitly permits downloading it.'),
-                  controlAffinity: ListTileControlAffinity.leading,
-                ),
-                SizedBox(width: double.infinity, child: FilledButton(
-                  onPressed: authorized && selectedUrl != null ? () {
-                    final chosen = candidates.firstWhere((item) => item['url'] == selectedUrl);
-                    Navigator.pop(sheetContext, chosen);
-                  } : null,
-                  child: const Text('Add to Downloads'),
-                )),
-              ]),
-            ),
-          ));
-        },
-      );
-      if (selected == null || !mounted) return;
-      final manager = _downloadManager ??= await DownloadManager.create();
-      await manager.enqueue(
-        url: selected['url']!,
-        fileName: null,
-        sourceAllowsDownload: true,
-      );
-      if (mounted) _showMessage('Authorized video added to Downloads.');
-    } catch (error) {
-      if (mounted) _showMessage('Could not detect a downloadable video: $error');
+  Future<void> _closeTab(int index) async {
+    if(index<0||index>=_tabs.length)return;
+    final wasPrivate=_tabs[index].private;
+    _tabs.removeAt(index).dispose();
+    if(_tabs.isEmpty){_newTab();}
+    else { _active=_active>=_tabs.length?_tabs.length-1:(_active>index?_active-1:_active);if(mounted)setState(()=>{}); }
+    if(wasPrivate&&!_tabs.any((t)=>t.private)){
+      await _cookies.clearCookies();
+      await _tab.controller.clearCache();
+      await _tab.controller.clearLocalStorage();
     }
+  }
+
+  Future<void> _showTabs() async {
+    await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(sheet)=>SafeArea(child:SizedBox(height:430,child:Column(children:[
+      ListTile(title:Text('Tabs ('+_tabs.length.toString()+')'),trailing:IconButton(icon:const Icon(Icons.add),onPressed:(){Navigator.pop(sheet);_newTab();})),
+      Expanded(child:ListView.builder(itemCount:_tabs.length,itemBuilder:(_,i){final t=_tabs[i];return ListTile(
+        leading:Icon(t.private?Icons.visibility_off:Icons.language),
+        title:Text(t.url.isEmpty?'New tab':t.url,maxLines:1,overflow:TextOverflow.ellipsis),
+        selected:i==_active,
+        onTap:(){setState(()=>_active=i);Navigator.pop(sheet);},
+        trailing:IconButton(icon:const Icon(Icons.close),onPressed:(){Navigator.pop(sheet);_closeTab(i);}),
+      );})),
+      Padding(padding:const EdgeInsets.all(12),child:Row(children:[
+        Expanded(child:OutlinedButton.icon(onPressed:(){Navigator.pop(sheet);_newTab(private:true);},icon:const Icon(Icons.visibility_off),label:const Text('Private tab'))),
+        const SizedBox(width:8),
+        Expanded(child:FilledButton.icon(onPressed:(){Navigator.pop(sheet);_newTab();},icon:const Icon(Icons.add),label:const Text('New tab'))),
+      ])),
+    ]))));
   }
 
   Future<void> _navigate(String raw) async {
-    final value = raw.trim();
-    if (value.isEmpty) return;
-    Uri? uri = Uri.tryParse(value);
-    if (uri == null || !uri.hasScheme) {
-      final looksLikeDomain = value.contains('.') && !value.contains(' ');
-      if (looksLikeDomain) {
-        uri = Uri.parse('https://$value');
-      } else {
-        final preferences = await SharedPreferences.getInstance();
-        final engine = preferences.getString('search_engine') ?? 'Google';
-        final query = Uri.encodeQueryComponent(value);
-        final searchUrl = switch (engine) {
-          'Bing' => 'https://www.bing.com/search?q=$query',
-          'DuckDuckGo' => 'https://duckduckgo.com/?q=$query',
-          _ => 'https://www.google.com/search?q=$query',
-        };
-        uri = Uri.parse(searchUrl);
+    final value=raw.trim();if(value.isEmpty)return;
+    Uri? uri=Uri.tryParse(value);
+    if(uri==null||!uri.hasScheme){
+      if(value.contains('.')&&!value.contains(' ')){uri=Uri.parse('https://'+value);}
+      else{
+        final prefs=await SharedPreferences.getInstance();final q=Uri.encodeQueryComponent(value);
+        final engine=prefs.getString('search_engine')??'Google';
+        uri=Uri.parse(switch(engine){'Bing'=>'https://www.bing.com/search?q='+q,'DuckDuckGo'=>'https://duckduckgo.com/?q='+q,_=>'https://www.google.com/search?q='+q});
       }
     }
-    if (!{'http', 'https'}.contains(uri.scheme) || !uri.hasAuthority) {
-      _showMessage('Only valid HTTP and HTTPS addresses are supported.');
-      return;
-    }
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _started = true;
-      _loading = true;
-      _error = null;
-    });
+    if(!{'http','https'}.contains(uri.scheme)||!uri.hasAuthority){_message('Only HTTP and HTTPS addresses are supported.');return;}
+    FocusScope.of(context).unfocus();setState(()=>{_tab.url=uri.toString(),_tab.loading=true,_tab.error=null});
     await _web.loadRequest(uri);
   }
 
-  Future<void> _back() async {
-    if (await _web.canGoBack()) {
-      await _web.goBack();
-    } else {
-      setState(() => _started = false);
-    }
+  Future<void> _bookmark() async {
+    if(_tab.private||_store==null||_tab.url.isEmpty)return;
+    await _store!.toggleBookmark(_tab.url);
+    if(mounted)setState(()=>_bookmarks=_store!.bookmarks);
   }
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  Future<void> _setDesktop(bool value) async {
+    setState(()=>_desktop=value);
+    await _web.setUserAgent(value?'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36':null);
+    if(_tab.url.isNotEmpty)await _web.reload();
+  }
+
+  Future<void> _findVideos() async {
+    try{
+      final raw=await _web.runJavaScriptReturningResult(r'''JSON.stringify(Array.from(document.querySelectorAll('video,video source,a[href]')).map(e=>({url:e.currentSrc||e.src||e.href,label:e.getAttribute('aria-label')||e.textContent||document.title||'Video'})).filter(x=>/^https?:\/\//i.test(x.url||'')&&/\.(mp4|m4v|mov|webm|ogv)(?:$|[?#])/i.test(x.url)))''');
+      dynamic data=raw;if(data is String){data=jsonDecode(data);if(data is String)data=jsonDecode(data);}
+      if(data is! List)throw const FormatException('Invalid media list');
+      final candidates=data.whereType<Map>().map((e)=>{'url':e['url']?.toString()??'','label':e['label']?.toString()??'Video'}).where((e)=>DirectVideoPolicy.isSupportedDirectVideoUrl(e['url']!)).toList();
+      if(!mounted)return;if(candidates.isEmpty){_message('No direct video file found. Protected streams are not supported.');return;}
+      String? selectedUrl;bool allowed=false;
+      final chosen=await showModalBottomSheet<Map<String,String>>(context:context,isScrollControlled:true,builder:(sheet)=>StatefulBuilder(builder:(context,setSheet)=>SafeArea(child:Padding(padding:const EdgeInsets.all(16),child:Column(mainAxisSize:MainAxisSize.min,children:[
+        const Text('Direct video files'),
+        ...candidates.map((e)=>RadioListTile<String>(value:e['url']!,groupValue:selectedUrl,onChanged:(v)=>setSheet(()=>selectedUrl=v),title:Text(e['label']!,maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text(e['url']!,maxLines:1,overflow:TextOverflow.ellipsis))),
+        CheckboxListTile(value:allowed,onChanged:(v)=>setSheet(()=>allowed=v??false),title:const Text('I own this media or have permission to download it.')),
+        FilledButton(onPressed:allowed&&selectedUrl!=null?()=>Navigator.pop(sheet,candidates.firstWhere((e)=>e['url']==selectedUrl)):null,child:const Text('Add download')),
+      ])))));
+      if(chosen==null||!mounted)return;
+      final manager=_downloadManager??=await DownloadManager.create();
+      await manager.enqueue(url:chosen['url']!,sourceAllowsDownload:true);
+      if(mounted)_message('Added to Downloads.');
+    }catch(e){if(mounted)_message('Could not inspect page: $e');}
+  }
+
+  Future<void> _back() async {
+    if(await _web.canGoBack()){await _web.goBack();}
+    else{setState(()=>{_tab.url='',_tab.address.clear()});}
+  }
+
+  Future<void> _showHistory() async {
+    final entries=_tab.private?const <String>[]:_history;
+    await showModalBottomSheet<void>(context:context,builder:(sheet)=>SafeArea(child:SizedBox(height:400,child:Column(children:[
+      ListTile(title:const Text('History'),trailing:TextButton(onPressed:()async{await _store?.clearHistory();if(mounted)setState(()=>_history=[]);if(sheet.mounted)Navigator.pop(sheet);},child:const Text('Clear'))),
+      Expanded(child:ListView(children:[for(final item in entries)ListTile(title:Text(item,maxLines:1,overflow:TextOverflow.ellipsis),onTap:(){Navigator.pop(sheet);_navigate(item);})])),
+    ]))));
+  }
+
+  void _message(String value)=>ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));
+  @override
+  void dispose(){for(final t in _tabs){t.dispose();}_downloadManager?.dispose();super.dispose();}
+
+  Widget _home()=>ListView(padding:const EdgeInsets.all(18),children:[
+    const AppHeader('NovaPlayer'),
+    TextField(controller:_tab.address,onSubmitted:_navigate,textInputAction:TextInputAction.go,decoration:InputDecoration(hintText:'Search or enter website',prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(icon:const Icon(Icons.arrow_forward),onPressed:()=>_navigate(_tab.address.text)),border:OutlineInputBorder(borderRadius:BorderRadius.circular(16)))),
+    if(!_tab.private)Wrap(spacing:8,children:[
+      OutlinedButton.icon(onPressed:_showHistory,icon:const Icon(Icons.history),label:const Text('History')),
+      OutlinedButton.icon(onPressed:()=>_showSaved('Bookmarks',_bookmarks),icon:const Icon(Icons.bookmark),label:const Text('Bookmarks')),
+    ]),
+    Row(children:[_Shortcut('Google',Icons.search,()=>_navigate('https://google.com')),_Shortcut('YouTube',Icons.smart_display,()=>_navigate('https://m.youtube.com')),_Shortcut('Wikipedia',Icons.menu_book,()=>_navigate('https://wikipedia.org'))]),
+    const Text('Browse the web, save permitted files and enjoy your offline library.'),
+  ]);
+
+  Future<void> _showSaved(String title,List<String> values) async {
+    await showModalBottomSheet<void>(context:context,builder:(sheet)=>SafeArea(child:SizedBox(height:400,child:ListView(children:[
+      ListTile(title:Text(title)),
+      for(final item in values)ListTile(title:Text(item,maxLines:1,overflow:TextOverflow.ellipsis),onTap:(){Navigator.pop(sheet);_navigate(item);}),
+    ]))));
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (!_started) {
-      return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
-        const AppHeader('NovaPlayer'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: TextField(
-            controller: _address,
-            onSubmitted: _navigate,
-            textInputAction: TextInputAction.go,
-            decoration: InputDecoration(
-              hintText: 'Search or enter website address',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.arrow_forward_rounded),
-                onPressed: () => _navigate(_address.text),
-              ),
-              filled: true,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
-            ),
-          ),
-        ),
-        if (_history.isNotEmpty || _bookmarks.isNotEmpty)
-          Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 0), child: Row(children: [
-            if (_history.isNotEmpty) Expanded(child: OutlinedButton.icon(onPressed: () => _showBrowserList('History', _history), icon: const Icon(Icons.history), label: const Text('History'))),
-            if (_history.isNotEmpty && _bookmarks.isNotEmpty) const SizedBox(width: 8),
-            if (_bookmarks.isNotEmpty) Expanded(child: OutlinedButton.icon(onPressed: () => _showBrowserList('Bookmarks', _bookmarks), icon: const Icon(Icons.bookmark_outline), label: const Text('Bookmarks'))),
-          ])),
-        const SizedBox(height: 18),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Row(children: [
-            _Shortcut('Google', Icons.search, () => _navigate('https://www.google.com')),
-            _Shortcut('YouTube', Icons.smart_display, () => _navigate('https://m.youtube.com')),
-            _Shortcut('Wikipedia', Icons.menu_book, () => _navigate('https://www.wikipedia.org')),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
-          child: Text('Discover', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              gradient: const LinearGradient(colors: [Color(0xFF5525B8), Color(0xFF172D67)]),
-            ),
-            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Icon(Icons.auto_awesome, color: Colors.white),
-              SizedBox(height: 12),
-              Text('Your media, all in one place', style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
-              SizedBox(height: 6),
-              Text('Browse the web, save permitted files and enjoy your offline library.', style: TextStyle(color: Colors.white70)),
-            ]),
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
-          child: Text('Downloads are limited to sources that explicitly permit saving. DRM and platform restrictions are respected.'),
-        ),
-      ]);
-    }
-
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
-        child: Row(children: [
-          IconButton(tooltip: 'Back', onPressed: _back, icon: const Icon(Icons.arrow_back)),
-          IconButton(tooltip: 'Forward', onPressed: () => _web.goForward(), icon: const Icon(Icons.arrow_forward)),
-          Expanded(
-            child: TextField(
-              controller: _address,
-              onSubmitted: _navigate,
-              textInputAction: TextInputAction.go,
-              decoration: InputDecoration(
-                hintText: 'Website address',
-                isDense: true,
-                filled: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-              ),
-            ),
-          ),
-          IconButton(tooltip: 'Find permitted video files', onPressed: _detectAndDownloadVideo, icon: const Icon(Icons.download_for_offline_outlined)),
-          IconButton(tooltip: 'Bookmark', onPressed: _toggleBookmark, icon: Icon(_bookmarks.contains(_address.text) ? Icons.bookmark : Icons.bookmark_add_outlined)),
-          IconButton(tooltip: 'Reload', onPressed: () => _web.reload(), icon: const Icon(Icons.refresh)),
-          IconButton(tooltip: 'Close page', onPressed: () => setState(() => _started = false), icon: const Icon(Icons.close)),
+  Widget build(BuildContext context){
+    final page=_tab.url.isNotEmpty;
+    return Column(children:[
+      Padding(padding:const EdgeInsets.fromLTRB(5,5,5,3),child:Row(children:[
+        IconButton(tooltip:'Back',onPressed:_back,icon:const Icon(Icons.arrow_back)),
+        if(page)IconButton(tooltip:'Forward',onPressed:()=>_web.goForward(),icon:const Icon(Icons.arrow_forward)),
+        Expanded(child:TextField(controller:_tab.address,onSubmitted:_navigate,textInputAction:TextInputAction.go,decoration:const InputDecoration(hintText:'Search or website',isDense:true,border:OutlineInputBorder()))),
+        if(page)IconButton(tooltip:'Find direct videos',onPressed:_findVideos,icon:const Icon(Icons.download_for_offline)),
+        if(page&&!_tab.private)IconButton(tooltip:'Bookmark',onPressed:_bookmark,icon:Icon(_bookmarks.contains(_tab.url)?Icons.bookmark:Icons.bookmark_add_outlined)),
+        IconButton(tooltip:'Tabs',onPressed:_showTabs,icon:Badge(label:Text(_tabs.length.toString()),child:const Icon(Icons.tab))),
+        PopupMenuButton<String>(onSelected:(v){if(v=='desktop')_setDesktop(!_desktop);if(v=='private')_newTab(private:true);if(v=='new')_newTab();},itemBuilder:(_)=>[
+          CheckedPopupMenuItem(value:'desktop',checked:_desktop,child:const Text('Desktop site')),
+          const PopupMenuItem(value:'private',child:Text('New private tab')),
+          const PopupMenuItem(value:'new',child:Text('New tab')),
         ]),
-      ),
-      if (_loading) LinearProgressIndicator(value: _progress == 0 ? null : _progress / 100),
-      Expanded(
-        child: _error == null
-            ? WebViewWidget(controller: _web)
-            : Center(child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.wifi_off_rounded, size: 48, color: _brand),
-                  const SizedBox(height: 12),
-                  const Text('This page could not be loaded.', style: TextStyle(fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 8),
-                  Text(_error!, textAlign: TextAlign.center),
-                  const SizedBox(height: 16),
-                  FilledButton(onPressed: () => _navigate(_address.text), child: const Text('Try again')),
-                ]),
-              )),
-      ),
+        if(page)IconButton(tooltip:'Close tab',onPressed:()=>_closeTab(_active),icon:const Icon(Icons.close)),
+      ])),
+      if(_tab.private)const Text('Private tab · history and bookmarks are not saved',style:TextStyle(fontSize:11)),
+      if(_tab.loading)LinearProgressIndicator(value:_tab.progress==0?null:_tab.progress/100),
+      Expanded(child:!page?_home():_tab.error==null?WebViewWidget(controller:_web):Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.wifi_off,size:42),const Text('Page could not be loaded'),Text(_tab.error!),FilledButton(onPressed:()=>_navigate(_tab.address.text),child:const Text('Retry'))])))),
     ]);
   }
 }
