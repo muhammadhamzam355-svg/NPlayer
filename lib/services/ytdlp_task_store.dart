@@ -17,6 +17,7 @@ class YtDlpTaskStore {
     final preferences = await SharedPreferences.getInstance();
     final raw = preferences.getString(_key);
     final tasks = <YtDlpTask>[];
+    var recoveredInterruptedTask = false;
     if (raw != null) {
       try {
         final decoded = jsonDecode(raw) as List<dynamic>;
@@ -25,6 +26,7 @@ class YtDlpTaskStore {
             var task = YtDlpTask.fromJson(value);
             // The wrapper does not expose durable task restoration/resume.
             if (task.status == 'downloading') {
+              recoveredInterruptedTask = true;
               task = task.copyWith(
                 status: 'interrupted',
                 error: 'App closed before this task finished. Start it again from its source.',
@@ -37,7 +39,9 @@ class YtDlpTaskStore {
         await preferences.remove(_key);
       }
     }
-    return YtDlpTaskStore._(preferences, tasks);
+    final store = YtDlpTaskStore._(preferences, tasks);
+    if (recoveredInterruptedTask) await store._persist();
+    return store;
   }
 
   static Future<List<YtDlpTask>> loadTasks() async {
