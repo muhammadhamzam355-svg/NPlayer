@@ -8,7 +8,7 @@ class SubtitleCue {
 
 class SubtitleParser {
   static final RegExp _timing = RegExp(
-    r'((?:\d{1,2}:)?\d{2}:\d{2}[,.]\d{3})\s*-->\s*((?:\d{1,2}:)?\d{2}:\d{2}[,.]\d{3})',
+    r'((?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{3})\s*-->\s*((?:\d{1,2}:)?\d{1,2}:\d{2}[,.]\d{3})',
   );
 
   static List<SubtitleCue> parse(String source) {
