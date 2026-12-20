@@ -8,6 +8,7 @@ import 'screens/downloads_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/settings_screen.dart';
 import 'services/browser_store.dart';
+import 'services/background_download_runtime.dart';
 import 'services/download_manager.dart';
 import 'services/direct_video_policy.dart';
 import 'services/ytdlp_task_store.dart';
@@ -18,6 +19,11 @@ const _background = Color(0xFF090A13);
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preferences = await SharedPreferences.getInstance();
+  try {
+    await BackgroundDownloadRuntime.initialize();
+  } catch (_) {
+    // The app can still start if the optional background engine is unavailable.
+  }
   try {
     await YtDlpTaskStore.recoverInterruptedTasks();
   } catch (_) {
