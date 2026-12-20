@@ -186,7 +186,7 @@ class MainActivity : AudioServiceActivity() {
                 val name = if (cursor.isNull(nameColumn)) "media_$id" else cursor.getString(nameColumn)
                 val mime = if (cursor.isNull(mimeColumn)) "" else cursor.getString(mimeColumn)
                 val extension = name.substringAfterLast('.', "").lowercase()
-                    .ifEmpty { mime.substringAfter('/', "").substringBefore(';').lowercase() }
+                    .ifEmpty { MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)?.lowercase() ?: "" }
                 rows.add(
                     mapOf(
                         "path" to ContentUris.withAppendedId(collection, id).toString(),
