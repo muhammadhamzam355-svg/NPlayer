@@ -6,9 +6,15 @@ import 'package:just_audio/just_audio.dart';
 import 'package:video_player/video_player.dart';
 
 class MediaPlayerScreen extends StatefulWidget {
-  const MediaPlayerScreen({super.key, required this.path, required this.title});
+  const MediaPlayerScreen({
+    super.key,
+    required this.path,
+    required this.title,
+    this.forceAudio = false,
+  });
   final String path;
   final String title;
+  final bool forceAudio;
 
   @override
   State<MediaPlayerScreen> createState() => _MediaPlayerScreenState();
@@ -32,7 +38,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
   Future<void> _initialize() async {
     final extension = widget.path.split('.').last.toLowerCase();
     try {
-      if (_videoExtensions.contains(extension)) {
+      if (forceAudio || _audioExtensions.contains(extension)) {
         _isVideo = true;
         final controller = VideoPlayerController.file(File(widget.path));
         _video = controller;
@@ -41,7 +47,7 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
         if (!mounted) return;
         setState(() {});
         await controller.play();
-      } else if (_audioExtensions.contains(extension)) {
+      } else if (_videoExtensions.contains(extension)) {
         final player = AudioPlayer();
         _audio = player;
         await player.setFilePath(widget.path);
