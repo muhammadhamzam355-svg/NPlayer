@@ -53,7 +53,10 @@ class _MediaPlayerScreenState extends State<MediaPlayerScreen> {
         unawaited(player.play());
       } else if (_videoExtensions.contains(extension)) {
         _isVideo = true;
-        final controller = VideoPlayerController.file(File(widget.path));
+        final controller = VideoPlayerController.file(
+          File(widget.path),
+          videoPlayerOptions: const VideoPlayerOptions(allowBackgroundPlayback: true),
+        );
         _video = controller;
         controller.addListener(_onVideoChanged);
         await controller.initialize();
