@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -49,6 +51,8 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
   late final AudioPlayer player;
   AudioServiceRepeatMode _repeatMode = AudioServiceRepeatMode.none;
   AudioServiceShuffleMode _shuffleMode = AudioServiceShuffleMode.none;
+  Timer? _sleepTimer;
+  DateTime? _sleepTimerDeadline;
 
   Future<void> playFile(String path, String title) async {
     _repeatMode = AudioServiceRepeatMode.none;
@@ -167,6 +171,29 @@ class NPlayerAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandle
 
   @override
   Future<void> setSpeed(double speed) => player.setSpeed(speed);
+
+  void startSleepTimer(Duration duration) {
+    _sleepTimer?.cancel();
+    _sleepTimerDeadline = DateTime.now().add(duration);
+    _sleepTimer = Timer(duration, () async {
+      _sleepTimer = null;
+      _sleepTimerDeadline = null;
+      await pause();
+    });
+  }
+
+  void cancelSleepTimer() {
+    _sleepTimer?.cancel();
+    _sleepTimer = null;
+    _sleepTimerDeadline = null;
+  }
+
+  Duration? get sleepTimerRemaining {
+    final deadline = _sleepTimerDeadline;
+    if (deadline == null) return null;
+    final remaining = deadline.difference(DateTime.now());
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
 
   Future<void> setEqualizerEnabled(bool enabled) =>
       equalizer.setEnabled(enabled);
