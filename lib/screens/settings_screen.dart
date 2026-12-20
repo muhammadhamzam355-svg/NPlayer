@@ -90,6 +90,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _clearBookmarks() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear bookmarks?'),
+        content: const Text('All saved browser bookmarks will be removed from this device.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Clear bookmarks')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final store = await BrowserStore.create();
+    await store.clearBookmarks();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bookmarks cleared.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
@@ -129,6 +151,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             leading: const Icon(Icons.delete_outline),
             title: const Text('Clear browsing history'),
             onTap: _clearHistory,
+          ),
+          ListTile(
+            leading: const Icon(Icons.bookmark_remove_outlined),
+            title: const Text('Clear bookmarks'),
+            onTap: _clearBookmarks,
           ),
         ]),
         _section(context, 'Downloads', [
