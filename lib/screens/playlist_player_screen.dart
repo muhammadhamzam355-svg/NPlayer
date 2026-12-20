@@ -70,7 +70,39 @@ class _PlaylistPlayerScreenState extends State<PlaylistPlayerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          PopupMenuButton<int>(
+            tooltip: 'Sleep timer',
+            onSelected: (minutes) {
+              final handler = NPlayerAudioHandler.instance;
+              if (minutes == 0) {
+                handler.cancelSleepTimer();
+              } else {
+                handler.startSleepTimer(Duration(minutes: minutes));
+              }
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    minutes == 0
+                        ? 'Sleep timer cancelled.'
+                        : 'Playback will pause in $minutes minutes.',
+                  ),
+                ),
+              );
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 0, child: Text('Cancel timer')),
+              PopupMenuItem(value: 15, child: Text('15 minutes')),
+              PopupMenuItem(value: 30, child: Text('30 minutes')),
+              PopupMenuItem(value: 45, child: Text('45 minutes')),
+              PopupMenuItem(value: 60, child: Text('60 minutes')),
+              PopupMenuItem(value: 90, child: Text('90 minutes')),
+            ],
+          ),
+        ],
+      ),
       body: _error != null
           ? Center(
               child: Padding(
